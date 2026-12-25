@@ -151,3 +151,4 @@ a.main{display:grid;place-items:center;text-decoration:none}
 #kdlg .hd,#odlg .hd{margin:0;align-items:start}#kdlg a.link{padding:0}
 #pfind{width:100%;min-height:54px;margin-bottom:22px}#pfind:disabled{opacity:.7}#pfind:not([hidden])+#pst:not([hidden]){margin:-10px 0 24px}#pkeys{margin-top:18px}
 .hint a{color:var(--redink);font-weight:600}
+#pfind[hidden]+#pst:not([hidden]){margin:0 0 24px}

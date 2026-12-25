@@ -355,7 +355,9 @@ function drawFind(){
     else if(!done)t='Berem cene v trgovinah Spar, Lidl in Eurospin …';else if(h)t='Spar, Lidl in Eurospin so osveženi. Hofer še preverjam, to traja nekaj minut.';
     else{t=lastRun.h<0?'Cene so osvežene, Hoferja pa ni bilo mogoče preveriti.':'Cene so osvežene.';wait=null}
     $('pst').textContent=t;$('pst').hidden=false}
-  const run=!!wait&&!((lastRun.at||0)>wait.at);$('pfind').disabled=run;$('pfind').textContent=run?'Iščem cene …':'Poišči cene';$('pfind').hidden=!items.some(i=>!i.done)}
+  const run=!!wait&&!((lastRun.at||0)>wait.at);$('pfind').disabled=run;$('pfind').textContent=run?'Iščem cene …':'Poišči cene';$('pfind').hidden=!keys.gh||!items.some(i=>!i.done);
+  /* Seznami drugih parov nimajo ključev; cene jim osvežuje urnik. */
+  const auto=!keys.gh&&!!lastRun.auto;$('pkeys').hidden=auto;if(auto){$('pst').textContent='Cene se osvežijo same, čez dan približno na dve uri.';$('pst').hidden=false}}
 setInterval(()=>{if(wait)drawFind()},5000);
 const RUN='https://api.github.com/repos/unclebob-cmyk/najin-nakup/actions/workflows/cene.yml/dispatches';
 $('pfind').onclick=async()=>{if(wait)return;if(!keys.gh)return openKeys();
@@ -378,7 +380,7 @@ function drawShop(){
     const b=el('button'),d=el('span','tx');d.append(el('b',0,str(x.i.name)),el('small',0,x.o?x.o.n+(terms(x.o)?', '+terms(x.o):''):x.b?'Na voljo v trgovini '+shop(x.b.s)[1]:count(x.n,'podobna ponudba','podobni ponudbi','podobne ponudbe','podobnih ponudb')));b.append(d);if(x.o||x.b)b.append(priceEl(x.o||x.b));b.onclick=()=>openPick(x.i.id);li.append(b);return li}));
   $('pnone').hidden=!L.length||!P.none.length;$('pnone').textContent='Še brez cene: '+P.none.map(i=>str(i.name)).join(', ')+'.';
   $('plan').hidden=!L.length;$('pgo').hidden=$('pmax').hidden=!P.got.length;$('noplan').hidden=!!L.length;$('ptitle').hidden=!L.length;
-  const [a,b]=!active.length&&!prices.length?['Kje je ta teden ceneje?','Ko bodo cene prebrane, bosta tu videla, kje je katera stvar z vajinega seznama cenejša.']:items.some(i=>!i.done)?['Za ta seznam še ni cen.','Tapni »Poišči cene« in v nekaj minutah se pokažejo tukaj.']:['Seznam je prazen.','Ko nanj kaj dodata, tukaj vidita, kje je to ceneje.'];
+  const [a,b]=!active.length&&!prices.length?['Kje je ta teden ceneje?','Ko bodo cene prebrane, bosta tu videla, kje je katera stvar z vajinega seznama cenejša.']:items.some(i=>!i.done)?['Za ta seznam še ni cen.',keys.gh?'Tapni »Poišči cene« in v nekaj minutah se pokažejo tukaj.':lastRun.auto?'Za nove stvari se cene preberejo ob naslednjem osveževanju.':'Dodaj katalog trgovine in aplikacija bo poiskala, kaj s seznama je v akciji.']:['Seznam je prazen.','Ko nanj kaj dodata, tukaj vidita, kje je to ceneje.'];
   $('noplan').firstElementChild.textContent=a;$('noplan').lastElementChild.textContent=b;
   [...$('pmax').children].forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===most));
   $('srow').replaceChildren(...SHOPS.map(([id,n])=>{const li=el('li'),b=el('button'),d=el('span','tx'),K=active.filter(k=>k.s===id),c=K.reduce((s,k)=>s+k.o.filter(o=>o.b>=t).length,0),end=K.map(k=>k.to).sort().pop(),W=prices.find(p=>p.s===id),old=W&&Date.now()-W.at>(id==='hofer'?7:2)*864e5;

@@ -28,4 +28,5 @@ jobs:
         run: node cene/osvezi.mjs
         env:
           HOME_CODE: ${{ secrets.HOME_CODE }}
+          HOME_CODE_2: ${{ secrets.HOME_CODE_2 }}
           HOFER_CODE: ${{ secrets.HOFER_CODE }}
