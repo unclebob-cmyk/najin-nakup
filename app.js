@@ -28,7 +28,7 @@ const parse=t=>{t=t.trim().replace(/\s+/g,' ');let m;
   return{name:t,qty:''}};
 
 /* ---- trgovine: oznaka, ime, barva, stran z uradnimi katalogi ---- */
-const SHOPS=[['spar','Spar','#2f7d3b','https://www.spar.si/letak'],['merc','Mercator','#cf2e1c','https://www.mercator.si/katalogi/'],['hofer','Hofer','#1c2f6e','https://www.hofer.si/aktualni-letaki-in-brosure'],['lidl','Lidl','#0a6aa8','https://www.lidl.si/'],['tus','Tuš','#4d6b12','https://www.tus.si/aktualno/katalogi-in-revije/'],['euro','Eurospin','#f2c230','https://www.eurospin.si/'],['dm','dm','#6b2a7a','https://www.dm.si/']];
+const SHOPS=[['spar','Spar','#2f7d3b','https://www.spar.si/letak'],['lidl','Lidl','#0a6aa8','https://www.lidl.si/'],['hofer','Hofer','#1c2f6e','https://www.hofer.si/aktualni-letaki-in-brosure'],['euro','Eurospin','#f2c230','https://www.eurospin.si/']];
 const shop=id=>SHOPS.find(s=>s[0]===id);
 const today=()=>new Date().toLocaleDateString('sv');
 const usual=n=>{const s=hist.get(key(n))?.st;return shop(s)?s:''};
@@ -322,8 +322,8 @@ function setCats(v){cats=v.filter(k=>shop(k.s)).map(k=>({id:k.id,s:k.s,from:iso(
 /* Cene iz spletnih trgovin pripravi cene/osvezi.mjs: {ključ stvari: {t: čas, h: prave, l: podobne}}. Veljajo teden dni po branju. */
 const later=(t,d)=>new Date(t+d*864e5).toLocaleDateString('sv');
 function setPrices(v){prices=v.filter(k=>shop(k.s)&&typeof k.j==='string').map(k=>{let q={};try{q=JSON.parse(k.j)||{}}catch{}
-  const M=new Map();for(const [n,e] of Object.entries(q)){if(!(e?.t>0))continue;const b=later(e.t,7);if(b<today())continue;
-    const L=(A,w)=>(Array.isArray(A)?A:[]).map((o,i)=>{const c=cleanO(o);return c&&{...c,id:k.s+n+w+i,s:k.s,a:'',b,e:iso(o.e),h:str(o.h).slice(0,80),z:!!o.z,web:true,u:o.u&&+o.u.v>0?{u:str(o.u.u),v:+o.u.v}:unit(c)}}).filter(Boolean);
+  const M=new Map();for(const [n,e] of Object.entries(q)){if(!(e?.t>0))continue;const w7=later(e.t,7);if(w7<today())continue;
+    const L=(A,w)=>(Array.isArray(A)?A:[]).map((o,i)=>{const c=cleanO(o);return c&&{...c,id:k.s+n+w+i,s:k.s,b:c.b&&c.b<w7?c.b:w7,e:iso(o.e),h:str(o.h).slice(0,80),z:!!o.z,web:true,u:o.u&&+o.u.v>0?{u:str(o.u.u),v:+o.u.v}:unit(c)}}).filter(o=>o&&o.b>=today());
     M.set(n,{h:L(e.h,'h'),l:L(e.l,'l')})}
   return{s:k.s,at:+k.at||0,M}})}
 /* Prave ponudbe: ista vrsta izdelka. Podobne: vse besede so v imenu, zato jih potrdi človek. */
@@ -331,7 +331,7 @@ const byPrice=L=>{const c={};L.forEach(o=>o.u&&(c[o.u.u]=(c[o.u.u]||0)+1));const
   return L.sort((a,b)=>{const x=v(a),y=v(b);return x!=null&&y!=null?x-y:x!=null?-1:y!=null?1:a.c-b.c})};
 function find(name){const w=[...bag(name)],t=today(),hit=[],like=[];if(w.length)for(const k of cats)for(const o of k.o){if(o.b<t)continue;
     if(o.V.size===w.length&&w.every(x=>o.V.has(x)))(o.a>t?like:hit).push(o);else if(w.every(x=>o.N.has(x)))like.push(o)}
-  const n=key(name);for(const p of prices){const e=p.M.get(n);if(e){hit.push(...e.h);like.push(...e.l)}}
+  const n=key(name);for(const p of prices){const e=p.M.get(n);if(e){for(const o of e.h)(o.a>t?like:hit).push(o);like.push(...e.l)}}
   /* Cene, ki zahtevajo več kosov ali kupon, so za navadnimi. */
   const L=byPrice(hit),extra=o=>o.z||/\b([2-9]|\d\d)\b|kupon/i.test(o.x);return{hit:[...L.filter(o=>!extra(o)),...L.filter(extra)],like:byPrice(like)}}
 /* Izbere trgovine, ki pokrijejo največ stvari; pri enakem številu odloči cena. */

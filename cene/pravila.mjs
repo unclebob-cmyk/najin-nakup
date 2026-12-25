@@ -2,16 +2,16 @@
    [ime na seznamu, {q: iskalni niz, c: oddelek, n: ime mora vsebovati, x: ime ne sme vsebovati}] */
 const FRESH='svez[ea] (sadje|zelenjava)|sadje in zelenjava';
 export const PRAVILA=[
-['(trajno |sveze |alpsko |polnomastno )?mleko',{q:'mleko',c:'trajno mleko|sveze mleko',n:'mleko',x:'0,[1-5] ?%|laktoz|kisl|cokolad|kozj|ovcj|jagod|vanil|kakav'}],
+['(trajno |sveze |alpsko |polnomastno )?mleko',{q:'mleko',c:'trajno mleko|sveze mleko',n:'mleko',x:'0,[1-5] ?%|kondenz|v prahu|laktoz|kisl|cokolad|kozj|ovcj|jagod|vanil|kakav'}],
 ['(bel |crn |svez )?kruh',{q:'kruh',c:'kruh$|svezega kruha|/kruh',n:'kruh|hleb|struc',x:'gluten|toast|drobtin'}],
 ['toast|kruh za toast',{q:'toast',c:'toast',n:'toast',x:'gluten|sir'}],
 ['jajc[ae]',{q:'jajca',c:'jajca$',x:'prepelic|kuhan'}],
 ['maslo',{c:'maslo, margarina|maslo in masleni',n:'maslo',x:'zelisc|namaz|krem|bucn|ghee|margarin|arasid|okus|laktoz'}],
-['jogurt|navadni jogurt',{q:'jogurt',c:'navadni jogurt',x:'skyr|kefir|grsk|laktoz|ovcj|kozj'}],
+['jogurt|navadni jogurt',{q:'jogurt',c:'navadni jogurt',x:'skyr|kefir|grsk|laktoz|ovcj|kozj|sadn|okus|jagod'}],
 ['grski jogurt',{q:'grski jogurt',n:'grsk',c:'jogurt',x:'med|jagod|vanil|borovn'}],
 ['sir|sir v rezinah|sir za sendvice',{q:'sir',c:'poltrdi siri|siri rezine',x:'dimljen|riban|kozj|ovcj'}],
 ['nariban sir|ribani sir',{q:'ribani sir',c:'sir',n:'riban|nariban',x:'parmez|grana|gluten|rastlin'}],
-['mocarela|mozzarella|mocarella',{q:'mozzarella',c:'svezi sir',n:'mozzarel',x:'bivolj|riban|light|pizz'}],
+['mocarela|mozzarella|mocarella',{q:'mozzarella',c:'svezi sir',n:'mozzarel|mocarel',x:'bivolj|riban|light|pizz|laktoz'}],
 ['parmezan',{q:'parmezan',c:'trdi sir',n:'parmezan|parmig|grana'}],
 ['feta|feta sir',{q:'feta',c:'sir',n:'feta'}],
 ['kisla smetana',{c:'kisla smetana$',x:'laktoz'}],
@@ -39,7 +39,7 @@ export const PRAVILA=[
 ['kava|mleta kava',{q:'mleta kava',c:'mleta kava|turska kava',n:'mlet|classic|klasik',x:'zrn|kaps|kofeina|instant|filter'}],
 ['(sladki krompir|batat)',{q:'sladki krompir',c:FRESH,n:'sladk.*krompir|krompir.*sladk|batat'}],
 ['(mladi |bel |rdec )?krompir',{q:'krompir',c:FRESH,n:'krompir',x:'sladk'}],
-['cokolada',{c:'/cokolada$',n:'cokolad',x:'prahu|kuhanj|jediln|diabet'}],
+['cokolada',{c:'/cokolada$',n:'cokolad',x:'prahu|kuhanj|jediln|diabet|peko|rizev|vroc|napit'}],
 ['temna cokolada|jedilna cokolada',{q:'jedilna čokolada',n:'(jediln|temn).*cokolad|cokolad.*(jediln|temn)',c:'cokolad|peko'}],
 ['piskoti|keksi',{q:'piškoti',c:'keksi|piskoti',x:'gluten|diabet'}],
 ['cips',{q:'čips',c:'cips$',x:'leca'}],

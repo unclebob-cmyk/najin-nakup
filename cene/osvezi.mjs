@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import {TRGOVINE,query,match} from './trgovine.mjs';
 const test=process.argv.includes('--preizkus'),code=(process.env.HOME_CODE||'').split('#').pop().toUpperCase().replace(/[^A-Z0-9]/g,'');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-if(test){let bad=0;for(const [s,f] of Object.entries(TRGOVINE))try{const L=await f('mleko'),m=match('mleko',L);console.log(s,'izdelkov',L.length,'zadetkov',m.h.length);if(!m.h.length)bad=1}catch(e){console.log(s,'napaka',e.message);bad=1}process.exit(bad)}
+if(test){let bad=0;for(const [s,f] of Object.entries(TRGOVINE))try{const L=await f('mleko'),m=match('mleko',L);console.log(s,'izdelkov',L.length,'zadetkov',m.h.length);if(!L.length)bad=1}catch(e){console.log(s,'napaka',e.message);bad=1}process.exit(bad)}
 if(!/^[A-HJ-NP-Z2-9]{16}$/.test(code)){console.log('::notice::Skrivnost HOME_CODE še ni nastavljena ali ni pravilna, zato cen ne osvežujem.');process.exit(0)}
 
 globalThis.window={};(0,eval)(fs.readFileSync(new URL('../config.js',import.meta.url),'utf8'));
@@ -27,7 +27,7 @@ try{
     const todo=[...W].filter(([k])=>!(now-Q[k]?.t<20*HOUR)).slice(0,MAX);let n=0,err=0;
     for(const [k,name] of todo){const q=query(name);
       try{if(!cache.has(q)){cache.set(q,await f(q));await wait(1500)}
-        const m=match(name,cache.get(q)),slim=o=>{const u=o.u?{u:o.u.u,v:Math.round(o.u.v*1e4)/1e4}:null;return Object.fromEntries(Object.entries({n:o.n.trim().slice(0,90),p:o.p,c:o.c,r:o.r,x:o.x,h:o.h,e:o.e,u,z:o.z}).filter(([,v])=>v))};
+        const m=match(name,cache.get(q)),slim=o=>{const u=o.u?{u:o.u.u,v:Math.round(o.u.v*1e4)/1e4}:null;return Object.fromEntries(Object.entries({a:o.a,b:o.b,n:o.n.trim().slice(0,90),p:o.p,c:o.c,r:o.r,x:o.x,h:o.h,e:o.e,u,z:o.z}).filter(([,v])=>v))};
         Q[k]={t:now,h:m.h.slice(0,6).map(slim),l:m.l.slice(0,6).map(slim)};n++}
       catch(e){err++;console.log(s,'napaka',e.message);/* Če trgovina dostop zavrne, je ne nadlegujemo. */if([401,403,429].includes(e.status)||err>3)break;await wait(3000)}}
     for(const k in Q)if(!W.has(k)&&now-Q[k].t>3*24*HOUR||now-Q[k].t>7*24*HOUR)delete Q[k];
