@@ -1,0 +1,11 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Koda seznama je 16 naključnih znakov (80 bitov). Seznama kod ni mogoče izpisati.
+    match /homes/{code}/{kind}/{id} {
+      allow read, write: if request.auth != null
+        && code.matches('^[A-HJ-NP-Z2-9]{16}$')
+        && kind in ['items', 'cards', 'history', 'meta'];
+    }
+  }
+}

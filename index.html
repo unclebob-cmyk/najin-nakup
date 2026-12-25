@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="utf-8">
+<title>Najin nakup</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#cf2e1c" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#8f2114" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Najin nakup">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/192.png">
+<link rel="apple-touch-icon" href="icons/180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-tab="list">
+<header><div class="wrap">
+  <div class="top"><h1>Najin nakup</h1><button id="link"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="2" y="2" width="9" height="16" rx="2"/><path d="M15 6h3M15 10h3M15 14h3"/></svg>Poveži</button></div>
+  <p id="sub" aria-live="polite">Nalagam seznam …</p>
+  <form id="add"><input id="new" aria-label="Dodaj na seznam" placeholder="Mleko 2 l, kruh, jajca …" autocomplete="off" enterkeyhint="done" maxlength="400"><button aria-label="Dodaj"><svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M13 4v18M4 13h18"/></svg></button></form>
+  <div id="sug" aria-label="Pogosto kupljeno"></div>
+</div></header>
+<div id="note" role="status" hidden><div class="wrap"></div></div>
+<main class="wrap">
+  <section class="list" aria-label="Nakupovalni seznam">
+    <ul id="rows"></ul>
+    <div class="empty" id="noitems" hidden><h2>Kaj manjka doma?</h2><p>Vpiši, kaj potrebujeta, ali tapni enega od predlogov. Več stvari loči z vejico.</p></div>
+  </section>
+  <section class="side" aria-label="Kartice zvestobe">
+    <div class="hd"><h2 class="t">Kartice</h2><button class="link" id="newcard">Dodaj kartico</button></div>
+    <div id="cards"></div>
+    <div class="empty" id="nocards" hidden><h2>Denarnica je še prazna.</h2><p>Skeniraj črtno kodo na kartici ali izberi posnetek zaslona. Kartico bosta videla oba.</p><button class="main" id="firstcard">Dodaj prvo kartico</button></div>
+  </section>
+</main>
+<nav aria-label="Pogled">
+  <button data-go="list" aria-pressed="true"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 3-4M3 17l2 2 3-4M12 6h9M12 17h9"/></svg>Seznam</button>
+  <button data-go="cards" aria-pressed="false"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M7 9v6M11 9v6M14 9v6M17.5 9v6"/></svg>Kartice</button>
+</nav>
+
+<dialog id="edit" class="sheet"><form class="f" id="ef">
+  <h2>Uredi izdelek</h2>
+  <label class="l">Ime<input id="ename" required maxlength="80" autocomplete="off"></label>
+  <div class="two"><label class="l">Količina<input id="eqty" maxlength="24" autocomplete="off" placeholder="npr. 2 l"></label>
+  <label class="l">Oddelek<select id="ecat"></select></label></div>
+  <div class="act"><button class="main">Shrani</button><button type="button" class="plain" id="edel">Izbriši</button><button type="button" class="plain" data-close>Prekliči</button></div>
+</form></dialog>
+
+<dialog id="cedit" class="sheet"><form class="f" id="cf">
+  <h2 id="ctitle">Nova kartica</h2>
+  <div class="scans"><button type="button" class="main" id="live">Skeniraj s kamero</button>
+  <div class="scan"><span id="scant">Izberi sliko</span><input type="file" id="cfile" accept="image/*" aria-label="Slika črtne kode"></div></div>
+  <div class="chips" id="pre"></div>
+  <label class="l">Trgovina<input id="cname" required maxlength="40" autocomplete="off"></label>
+  <label class="l">Številka kartice<input id="cnum" required maxlength="500" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <div class="two"><label class="l">Vrsta kode<select id="cfmt"></select></label>
+  <label class="l">Opomba<input id="cnote" maxlength="40" autocomplete="off" placeholder="čigava je"></label></div>
+  <div id="cols" role="radiogroup" aria-label="Barva kartice"></div>
+  <p class="err" id="cerr" role="alert" hidden></p>
+  <div class="act"><button class="main">Shrani</button><button type="button" class="plain" id="cdel">Izbriši</button><button type="button" class="plain" data-close>Prekliči</button></div>
+</form></dialog>
+
+<dialog id="show" aria-labelledby="sname">
+  <div id="shead"><div><h2 id="sname"></h2><p id="snote"></p></div><button data-close aria-label="Zapri"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="m4 4 14 14M18 4 4 18"/></svg></button></div>
+  <div id="code"><div id="bars"></div><div id="num"></div></div>
+  <div id="sfoot"><button id="scopy">Kopiraj številko</button><button id="sedit">Uredi</button></div>
+</dialog>
+<div id="toast" popover="manual" role="status"><span></span><button hidden>Razveljavi</button></div>
+
+<dialog id="cam" aria-label="Skeniranje kode"><p>Kodo postavi v okvir</p><video playsinline muted></video><i></i><button class="main" data-close>Prekliči</button></dialog>
+<dialog id="ldlg" class="sheet"><div class="f">
+  <h2>Poveži telefona</h2>
+  <p>Na drugem telefonu odpri povezavo, namesti aplikacijo in vpiši to kodo. Kdor ima kodo, vidi in ureja seznam in kartice.</p>
+  <div class="code" id="mycode"></div>
+  <div class="act"><button class="main" id="lshare">Pošlji povabilo</button><button class="plain" id="lcopy">Kopiraj kodo</button></div>
+  <button class="plain" id="install" hidden>Namesti aplikacijo na ta telefon</button>
+  <div class="act"><button class="link" id="leave">Odklopi ta telefon</button><button class="plain" data-close>Zapri</button></div>
+</div></dialog>
+<div id="pair" hidden><div>
+  <h1>Najin nakup</h1><p id="ptext">Skupni seznam in kartice zvestobe na obeh telefonih.</p>
+  <section id="pios" hidden><h2>Najprej jo namesti</h2><ol><li>V Safariju tapni gumb za deljenje.</li><li>Izberi »Dodaj na začetni zaslon«.</li><li>Odpri novo ikono in tam nadaljuj.</li></ol>
+    <div id="pcode" hidden><p>To kodo vpišeš v aplikaciji, zato jo kopiraj:</p><div class="code"></div><button class="main" id="pcopy">Kopiraj kodo</button></div></section>
+  <button class="link" id="pskip" hidden>Nadaljuj kar v brskalniku</button>
+  <section class="go"><h2>Prvi telefon</h2><p>Ustvari nov skupni seznam. Kodo za drugi telefon dobiš takoj zatem.</p><button class="main" id="pnew">Začni nov seznam</button></section>
+  <form id="pj" class="go"><section><h2>Drugi telefon</h2><label class="l">Koda s prvega telefona<input id="jcode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="16 znakov"></label><button class="plain">Pridruži se</button></section></form>
+  <p id="perr" role="alert" hidden></p>
+</div></div>
+<script src="lib/firebase-app-compat.js"></script>
+<script src="lib/firebase-auth-compat.js"></script>
+<script src="lib/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
