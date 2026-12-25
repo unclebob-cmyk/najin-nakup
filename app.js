@@ -173,7 +173,7 @@ $('live').onclick=async()=>{cerr();const v=$('cam').querySelector('video');
 
 /* ---- pogled, zagon ---- */
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
-document.querySelectorAll('dialog.sheet').forEach(d=>{let on;d.onpointerdown=e=>on=e.target===d;d.onclick=e=>{if(on&&e.target===d)d.close()}});
+document.querySelectorAll('dialog.sheet').forEach(d=>{let on;d.onpointerdown=e=>{on=e.target===d};d.onclick=e=>{if(on&&e.target===d)d.close()}});
 $('show').addEventListener('close',()=>{shown=null;lock?.release().catch(()=>{});lock=null});
 const go=t=>{document.body.dataset.tab=t;document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.go===t))};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{go(b.dataset.go);try{localStorage.setItem('nn-tab',b.dataset.go)}catch{}scrollTo(0,0)});
@@ -222,7 +222,8 @@ function drawRecs(){const q=$('rq').value.trim(),L=search(q).filter(r=>!tag||r.g
   sync($('recs'),L.map(r=>({k:r.id,r})),x=>{const li=el('li'),b=el('button');b.append(el('b'),el('span'));b.onclick=()=>openRec(x.k);li.append(b);return li},
     (li,{r})=>{const[b,s]=li.firstChild.children;b.textContent=r.t;s.textContent=(r.own?'Najin recept':r.m+' min')+', za '+r.p+(r.p===1?' osebo':r.p===2?' osebi':r.p<5?' osebe':' oseb')});
   drawAi(q);$('norec').hidden=L.length>0;$('norec').querySelector('h2').textContent=q?'Tega recepta še ni v zbirki.':'Tukaj še ni receptov.';$('rweb').hidden=!q;if(q&&AI?.key)$('norec').querySelector('p').textContent='Sestavi ga lahko umetna inteligenca z gumbom zgoraj. Lahko pa ga poiščeš na spletu in prekopiraš sestavine.';$('rweb').href='https://www.google.com/search?q='+encodeURIComponent('recept '+q)}
-$('rq').oninput=()=>{$('raerr').hidden=true;drawRecs()};$('rq').onkeydown=e=>e.key==='Enter'&&e.target.blur();
+$('rq').oninput=()=>{$('raerr').hidden=true;drawRecs()};/* Zaviti oklepaji so nujni: vrnjeni false bi preklical vsako tipko. */
+$('rq').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
 $('rtags').append(...TAGS.map(([v,t])=>{const b=el('button',0,t);b.setAttribute('aria-pressed',v===tag);b.onclick=()=>{tag=v;[...$('rtags').children].forEach(x=>x.setAttribute('aria-pressed',x===b));drawRecs()};return b}));
 
 const parts=()=>cur.s.map(ing).filter(x=>x.name).map(x=>({...x,q:amt(x.n==null?null:x.n*people/cur.p,x.u),b:amt(x.n==null?null:x.n*people/cur.p,x.u,true)}));
