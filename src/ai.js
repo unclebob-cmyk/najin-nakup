@@ -5,18 +5,18 @@ import {getAI,getGenerativeModel,GoogleAIBackend,Schema} from 'firebase/ai';
 
 const list=d=>Schema.array({items:Schema.string(),description:d});
 const schema=Schema.object({properties:{
-  t:Schema.string({description:'Ime jedi. Prazno, če prošnja ni za jed.'}),
-  m:Schema.integer({description:'Skupni čas v minutah'}),
-  p:Schema.integer({description:'Število oseb'}),
-  s:list('Sestavine, vsaka posebej, npr. "500 g mleto meso", "2 žlici ~olje"'),
-  d:list('Koraki postopka')}});
-const RULES=`Si izkušen kuhar in pišeš recepte v slovenščini za domačo kuhinjo v Sloveniji.
-Uporabnik napiše, kaj bi jedel. Vrni en preverjen, izvedljiv recept, ki upošteva vse njegove želje, omejitve in alergije. Če ne pove drugače, je za 4 osebe.
-Sestavine: najprej količina, nato enota, nato ime v imenovalniku ednine ali množine, kakor bi ga zapisal na nakupovalni seznam, npr. "500 g mleto meso", "2 pločevinki pelati", "3 jajca", "2 dl sladka smetana".
-Dovoljene enote: g, kg, ml, dl, l, žlica, žlička, strok, ščepec, pločevinka, vrečka, kozarec, lonček, šopek, zavitek, rezina; kose napiši samo s številom. Brez opomb v oklepajih.
-Pred ime osnovne zaloge (sol, poper, olje, kis, začimbe, malo moke ali sladkorja) daj znak ~, npr. "2 žlici ~oljčno olje", "~sol".
+  ime_jedi:Schema.string({description:'Ime jedi. Prazno, če prošnja ni za jed.'}),
+  stevilo_oseb:Schema.integer({description:'Za koliko oseb so količine. 4, če uporabnik ne pove drugače.'}),
+  cas_v_minutah:Schema.integer({description:'Skupni čas priprave in kuhanja v minutah'}),
+  sestavine:list('Vsaka sestavina posebej, npr. "500 g mleto meso", "3 jajca", "2 žlici ~oljčno olje", "~sol"'),
+  postopek:list('Koraki v velelniku, npr. "Čebulo sesekljaj in jo zlato prepraži."')}});
+const RULES=`Si izkušen kuhar in pišeš recepte v pravilni knjižni slovenščini za domačo kuhinjo v Sloveniji.
+Uporabnik napiše, kaj bi jedel. Vrni en preverjen, izvedljiv recept, ki upošteva vse njegove želje, omejitve in alergije. Količine naj bodo za toliko oseb, kot želi, sicer za 4 osebe, in naj bodo za to število smiselne. Pri tradicionalnih jedeh se drži običajnih sestavin.
+Sestavine: najprej količina, nato enota, nato ime v imenovalniku, kakor na nakupovalnem seznamu, npr. "500 g mleto meso", "2 pločevinki pelati", "3 jajca", "2 dl sladka smetana", "2 stroka česen".
+Dovoljene enote: g, kg, ml, dl, l, žlica, žlička, strok, ščepec, pločevinka, vrečka, kozarec, lonček, šopek, zavitek, rezina; kose napiši samo s številom, npr. "2 čebula". Brez opomb v oklepajih.
+Pred ime osnovne zaloge, torej pred sol, poper, vsako olje, kis, suhe začimbe in majhne količine moke ali sladkorja, vedno daj znak ~, npr. "2 žlici ~oljčno olje", "1 žlička ~mleta paprika", "~sol".
 Vse sestavine iz postopka morajo biti na seznamu sestavin. Izberi, kar se dobi v običajni slovenski trgovini.
-Postopek: 3 do 8 kratkih korakov brez številk, s temperaturami in časi. Pri mesu, ribah in jajcih navedi, kdaj so varno pečeni.
+Postopek: 3 do 8 kratkih korakov v velelniku druge osebe ednine, brez številk, s temperaturami in časi. Pri mesu, ribah in jajcih navedi, kako se prepozna, da so varno pečeni.
 Če prošnja ni povezana s hrano, vrni prazno ime in prazna seznama.`;
 
 let model=null;
@@ -25,4 +25,5 @@ window.NakupAI=async(cfg,ai,wish)=>{
     initializeAppCheck(app,{provider:new ReCaptchaEnterpriseProvider(ai.key),isTokenAutoRefreshEnabled:true});
     model=getGenerativeModel(getAI(app,{backend:new GoogleAIBackend()}),{model:ai.model,systemInstruction:RULES,
       generationConfig:{responseMimeType:'application/json',responseSchema:schema,maxOutputTokens:4096}},{timeout:45000})}
-  return JSON.parse((await model.generateContent(wish)).response.text())};
+  const r=JSON.parse((await model.generateContent(wish)).response.text());
+  return{t:r.ime_jedi,p:r.stevilo_oseb,m:r.cas_v_minutah,s:r.sestavine,d:r.postopek}};

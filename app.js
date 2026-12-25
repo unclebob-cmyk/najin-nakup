@@ -196,7 +196,7 @@ function ing(line){
   if(m=s.match(/^([^\s\d]+?)\.?(?:\s+(.*))?$/)){const k=norm(m[1]);
     if(n!=null&&UM[k]&&m[2]){n*=UM[k][1];u=UM[k][0];s=m[2]}
     else if(k in UA&&m[2]&&(n!=null||UA[k])){n??=1;u=UA[k];s=m[2]}}
-  if(!Number.isFinite(n))n=null;s=s.trim();return{n,u,name:s&&s[0].toUpperCase()+s.slice(1,80),basic}}
+  if(!Number.isFinite(n))n=null;s=s.trim();basic||=/^(sol|((mleti|črni|beli) )*poper|((sončnično|oljčno|rastlinsko|repično|olivno) )?olje)$/i.test(s);return{n,u,name:s&&s[0].toUpperCase()+s.slice(1,80),basic}}
 const num=n=>String(Math.round(n*100)/100).replace('.',',');
 /* shop: v trgovini kupiš cele kose, kozarce in pločevinke. */
 function amt(n,u,shop){if(n==null)return'';
@@ -253,7 +253,7 @@ async function askAi(q,again){if(thinking)return;const fail=t=>{if(again&&$('rdl
     const s=lines(r?.s).map(x=>x.trim().slice(0,120)).filter(Boolean).slice(0,40),t=str(r?.t).trim().slice(0,80);
     if(!t||!s.length)fail('Iz tega ne znam sestaviti recepta. Napiši jed ali sestavine.');
     else if(again&&!$('rdlg').open);
-    else{given.push(t);showRec({id:'ai',ai:true,t,k:'',g:'',m:Math.max(1,Math.round(+r.m)||30),p:Math.min(30,Math.max(1,Math.round(+r.p)||4)),s,d:lines(r.d).map(x=>x.replace(/^\d+[.)]\s+/,'').slice(0,1000)).slice(0,20)})}}
+    else{given.push(t);showRec({id:'ai',ai:true,t,k:'',g:'',m:Math.max(1,Math.round(+r.m)||30),p:Math.min(30,Math.max(1,Math.round(+r.p)||4)),s,d:lines(r.d).map(x=>x.replace(/^\d+[.)]\s+/,'').replaceAll('~','').slice(0,1000)).slice(0,20)})}}
   catch(e){console.error(e);const m=str(e?.message);fail(/429|402|quota|exhausted|billing|credit/i.test(m)?'Umetna inteligenca je dosegla omejitev porabe. Poskusi pozneje.':/app.?check|recaptcha|401|403/i.test(m)?'Umetna inteligenca je zavrnila dostop. Preveri AI Logic in App Check v Firebase. ('+m.slice(0,160)+')':'Recepta ni bilo mogoče sestaviti. Poskusi znova.')}
   finally{thinking=false;$('rother').disabled=false;$('rother').textContent='Predlagaj drugačnega';drawAi($('rq').value.trim())}}
 $('rai').onclick=()=>askAi($('rq').value.trim());$('rother').onclick=()=>askAi(wish,true);
