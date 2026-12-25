@@ -16,5 +16,5 @@ export async function signIn(){const {idToken}=await call(AUTH+'signUp?key='+cfg
 /* Enak ključ kot v app.js. */
 export const key=n=>String(n).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80)||'x';
 export const slim=o=>{const u=o.u?{u:o.u.u,v:Math.round(o.u.v*1e4)/1e4}:null;return Object.fromEntries(Object.entries({a:o.a,b:o.b,n:o.n.trim().slice(0,90),p:o.p,c:o.c,r:o.r,x:o.x,h:o.h,e:o.e,u,z:o.z}).filter(([,v])=>v))};
-/* Imena iz nabiralnika, za katera Hoferjevih cen še ni ali so starejše od treh dni. */
-export async function missing(B){const L=JSON.parse((await B.get('meta/list'))?.j||'[]'),Q=JSON.parse((await B.get('meta/prices-hofer'))?.j||'{}');return L.filter(n=>!(Date.now()-Q[key(n)]?.t<3*864e5)).slice(0,30)}
+/* Imena iz nabiralnika, za katera Hoferjevih ali Lidlovih cen še ni ali so starejše od treh dni. */
+export async function missing(B){const L=JSON.parse((await B.get('meta/list'))?.j||'[]'),P=await Promise.all(['hofer','lidl'].map(async s=>JSON.parse((await B.get('meta/prices-'+s))?.j||'{}')));return L.filter(n=>P.some(Q=>!(Date.now()-Q[key(n)]?.t<3*864e5))).slice(0,30)}

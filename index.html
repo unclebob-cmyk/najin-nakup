@@ -51,6 +51,10 @@
     <div id="plan" hidden><div class="tags" id="pmax" role="group" aria-label="Število trgovin"></div><ul class="deals" id="prow"></ul><p id="pnone" hidden></p>
       <button class="main" id="pgo">Razporedi seznam po trgovinah</button><p class="hint">Cene so iz spletnih trgovin in katalogov. V trgovini so lahko drugačne, zato jih preveri na polici.</p></div>
     <div class="empty" id="noplan"><h2></h2><p></p></div>
+    <h2 class="t">Najine cene</h2>
+    <p class="hint">Lidl in Eurospin na spletu objavljata predvsem akcije. Ceno s police vpiši tukaj, da jo bo aplikacija upoštevala.</p>
+    <ul class="deals" id="mrow"></ul>
+    <button class="plain" id="mown">Vpiši ceno s police</button>
     <h2 class="t">Cene in katalogi</h2>
     <ul class="deals" id="srow"></ul>
     <button class="link" id="pkeys">Nastavitve iskanja cen</button>
@@ -114,8 +118,17 @@
 <dialog id="odlg" class="sheet" aria-labelledby="oname"><div class="f">
   <div class="hd"><h2 id="oname"></h2><button class="x" data-close aria-label="Zapri"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="m4 4 14 14M18 4 4 18"/></svg></button></div>
   <ul class="deals" id="orow"></ul>
+  <button class="plain" id="oown">Vpiši ceno s police</button>
   <button class="plain" id="onone">Odstrani trgovino s te stvari</button>
 </div></dialog>
+<dialog id="mdlg" class="sheet"><form class="f" id="mf" novalidate>
+  <h2>Cena s police</h2>
+  <label class="l">Izdelek<input id="mn" maxlength="80" autocomplete="off" list="mlist" placeholder="npr. pesto genovese"></label><datalist id="mlist"></datalist>
+  <label class="l">Trgovina<select id="ms"></select></label>
+  <div class="two"><label class="l">Cena v €<input id="mc" inputmode="decimal" maxlength="9" autocomplete="off" placeholder="1,19"></label><label class="l">Pakiranje<input id="mp" maxlength="24" autocomplete="off" placeholder="190 g"></label></div>
+  <p class="err" id="merr" role="alert" hidden></p>
+  <div class="act"><button class="main">Shrani</button><button type="button" class="plain" id="mdel" hidden>Izbriši</button><button type="button" class="plain" data-close>Prekliči</button></div>
+</form></dialog>
 <dialog id="kdlg" class="sheet" aria-labelledby="kname"><form class="f" id="kf">
   <div class="hd"><h2 id="kname"></h2><button type="button" class="x" data-close aria-label="Zapri"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="m4 4 14 14M18 4 4 18"/></svg></button></div>
   <ul id="khave"></ul>
@@ -135,15 +148,15 @@
   <div class="act"><button class="main" id="lshare">Pošlji povabilo</button><button class="plain" id="lcopy">Kopiraj kodo</button></div>
   <button class="plain" id="install" hidden>Namesti aplikacijo na ta telefon</button>
   <div class="act"><button class="link" id="leave">Odklopi ta telefon</button><button class="plain" data-close>Zapri</button></div>
-  <p id="ver">Različica 15</p>
+  <p id="ver">Različica 16</p>
 </div></dialog>
 <dialog id="zdlg" class="sheet"><form class="f" id="zf" novalidate>
   <h2>Vklopi iskanje cen</h2>
   <p>To urediš enkrat. Ključa se shranita v vajin zasebni seznam in delujeta na obeh telefonih.</p>
   <label class="l">Ključ za GitHub<input id="zgh" type="password" autocomplete="off" placeholder="github_pat_…"></label>
   <p class="hint"><a href="https://github.com/settings/personal-access-tokens/new?name=Najin%20nakup&description=Gumb%20Poi%C5%A1%C4%8Di%20cene&actions=write" target="_blank" rel="noopener">Ustvari ključ</a> samo za repozitorij najin-nakup, z dovoljenjem Actions: Read and write.</p>
-  <label class="l">Ključ za Claude (za Hofer)<input id="zcl" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
-  <p class="hint">Ustvariš ga v <a href="https://claude.ai/code/routines/trig_012JBCoRopQJdmy1gb2ztS4G" target="_blank" rel="noopener">opravilu Hoferjeve cene</a>. Brez njega se iščejo samo Spar, Lidl in Eurospin.</p>
+  <label class="l">Ključ za Claude (za Hofer in Lidl)<input id="zcl" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
+  <p class="hint">Ustvariš ga v <a href="https://claude.ai/code/routines/trig_012JBCoRopQJdmy1gb2ztS4G" target="_blank" rel="noopener">opravilu Hoferjeve cene</a>. Brez njega se iščejo samo Spar, Eurospin in Lidlove akcije.</p>
   <label class="l">Koda nabiralnika (za Hofer)<input id="zbox" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
   <p class="err" id="zerr" role="alert" hidden></p>
   <div class="act"><button class="main">Shrani</button><button type="button" class="plain" data-close>Prekliči</button></div>
