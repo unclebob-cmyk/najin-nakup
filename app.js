@@ -307,7 +307,7 @@ $('rf').onsubmit=async e=>{e.preventDefault();const s=split($('ri').value),n=$('
 $('rdel').onclick=()=>{const r=own.find(x=>x.id===recEd);$('redlg').close();if(r)save(r.id,()=>db.doc('meta/'+r.id).delete()).then(ok=>ok&&toast('Recept je izbrisan.',()=>save(r.id,()=>db.doc('meta/'+r.id).set(strip(r)))))};
 
 /* ---- znižanja iz katalogov ---- */
-let cats=[],prices=[],most=0,picking=null,job=null,readO=null,kshop='';
+let cats=[],prices=[],homeP=[],boxP=null,boxOff=null,boxId='',keys={},lastRun={},wait=null,most=0,picking=null,job=null,readO=null,kshop='';
 const NEU=new Set('svez sveza sveze svezi domac domaca domace slovenski slovenska slovensko velik mali mala malo pakiran pakirana rinfuza xxl kos kom kg dag dl ml in ali za iz brez z s'.split(' '));
 const bag=s=>new Set(words(s).filter(w=>!/\d/.test(w)&&w.length>1&&!NEU.has(w)).map(stem));
 /* Cena na kilogram, liter ali kos, izračunana iz pakiranja. */
@@ -345,7 +345,32 @@ const terms=o=>[o.n.replace(/\s/g,'').toLowerCase().includes(str(o.p).replace(/\
 const priceEl=o=>{const e=el('span','pr');e.append(el('b',0,eur(o.c)));if(o.r)e.append(el('s',0,eur(o.r)));return e};
 const when=t=>{const d=new Date(t),h=d.toLocaleTimeString('sl-SI',{hour:'2-digit',minute:'2-digit'});return later(t,0)===today()?'danes ob '+h:day(later(t,0))};
 const count=(n,a,b,c,d)=>{const m=n%100;return n+' '+(m===1?a:m===2?b:m===3||m===4?c:d)};
+/* ---- iskanje cen na zahtevo ----
+   Gumb zažene opravilo Cene na GitHubu, to pa po potrebi še Clauda, ki pri Nakupku preveri Hofer. Cene pridejo nazaj skozi bazo. */
+const putPrices=()=>setPrices(boxP?[...homeP.filter(r=>r.s!=='hofer'),boxP]:homeP);
+function openBox(c){if(c===boxId||c===home)return;boxId=c;boxOff?.();boxP=boxOff=null;if(c)boxOff=fs.doc('homes/'+c+'/meta/prices-hofer').onSnapshot(d=>{boxP=d.exists?{...d.data(),s:'hofer'}:null;putPrices();render()},console.error)}
+function drawFind(){
+  let t='';if(wait){const age=Date.now()-wait.at,done=(lastRun.at||0)>wait.at,h=done&&lastRun.h>0&&!((boxP?.at||0)>wait.at);
+    if(age>(done?8:5)*6e4){t=done?'Hoferjevih cen tokrat ni bilo mogoče dobiti. Druge so osvežene.':'Iskanje traja predolgo. Poskusi znova čez nekaj minut.';wait=null}
+    else if(!done)t='Berem cene v trgovinah Spar, Lidl in Eurospin …';else if(h)t='Spar, Lidl in Eurospin so osveženi. Hofer še preverjam, to traja nekaj minut.';
+    else{t=lastRun.h<0?'Cene so osvežene, Hoferja pa ni bilo mogoče preveriti.':'Cene so osvežene.';wait=null}
+    $('pst').textContent=t;$('pst').hidden=false}
+  const run=!!wait&&!((lastRun.at||0)>wait.at);$('pfind').disabled=run;$('pfind').textContent=run?'Iščem cene …':'Poišči cene';$('pfind').hidden=!items.some(i=>!i.done)}
+setInterval(()=>{if(wait)drawFind()},5000);
+const RUN='https://api.github.com/repos/unclebob-cmyk/najin-nakup/actions/workflows/cene.yml/dispatches';
+$('pfind').onclick=async()=>{if(wait)return;if(!keys.gh)return openKeys();
+  const say=t=>{wait=null;drawFind();$('pst').textContent=t;$('pst').hidden=false},names=[...new Map(items.filter(i=>!i.done&&/\p{L}{2}/u.test(str(i.name))).map(i=>[key(i.name),str(i.name).slice(0,80)])).values()].slice(0,40);
+  wait={at:Date.now()};drawFind();
+  try{if(boxId)await Promise.race([fs.doc('homes/'+boxId+'/meta/list').set({j:JSON.stringify(names),at:Date.now()}),new Promise((_,no)=>setTimeout(()=>no(Error('timeout')),10000))]);
+    const r=await fetch(RUN,{method:'POST',headers:{authorization:'Bearer '+keys.gh,accept:'application/vnd.github+json','content-type':'application/json'},body:'{"ref":"main"}'});
+    if([401,403,404].includes(r.status)){say('GitHub je ključ zavrnil. Preveri ga ali ustvari novega.');return openKeys()}if(!r.ok)throw Error('GitHub '+r.status)}
+  catch(e){console.error(e);say('Iskanja ni bilo mogoče zagnati. Preveri internet in poskusi znova.')}};
+function openKeys(){$('zgh').value=str(keys.gh);$('zcl').value=str(keys.cl);$('zbox').value=nice(clean(keys.box)||boxId||'');$('zerr').hidden=true;$('zdlg').showModal()}
+$('pkeys').onclick=openKeys;
+$('zf').onsubmit=e=>{e.preventDefault();const gh=$('zgh').value.trim(),cl=$('zcl').value.trim(),raw=$('zbox').value.trim(),box=clean(raw),bad=!/^(github_pat_|ghp_)\w{20,}$/.test(gh)?'Ključ za GitHub se začne z github_pat_. Preveri, ali je kopiran v celoti.':cl&&!/^sk-ant-[\w-]{20,}$/.test(cl)?'Ključ za Claude se začne s sk-ant-. Preveri, ali je kopiran v celoti.':raw&&!box?'Koda nabiralnika ima 16 črk in številk.':box&&box===home?'To je koda vajinega seznama. Vpiši kodo nabiralnika.':cl&&!box?'Za Hofer vpiši še kodo nabiralnika.':'';
+  $('zerr').hidden=!bad;$('zerr').textContent=bad;if(bad)return;db.doc('meta/zagon').set({gh,cl,box});$('zdlg').close();toast('Shranjeno za oba telefona.')};
 function drawShop(){
+  drawFind();
   const t=today(),active=cats.filter(k=>k.o.some(o=>o.b>=t)),P=active.length||prices.length?plan():{got:[],like:[],none:[]},L=[];
   for(const [id,n] of SHOPS){const g=P.got.filter(x=>x.o.s===id);if(g.length){L.push({k:'h-'+id,h:n});g.forEach(x=>L.push({k:x.i.id,...x}))}}
   if(P.like.length){L.push({k:'h-like',h:'Druge možnosti'});P.like.forEach(x=>L.push({k:x.i.id+'-l',...x}))}
@@ -353,10 +378,10 @@ function drawShop(){
     const b=el('button'),d=el('span','tx');d.append(el('b',0,str(x.i.name)),el('small',0,x.o?x.o.n+(terms(x.o)?', '+terms(x.o):''):x.b?'Na voljo v trgovini '+shop(x.b.s)[1]:count(x.n,'podobna ponudba','podobni ponudbi','podobne ponudbe','podobnih ponudb')));b.append(d);if(x.o||x.b)b.append(priceEl(x.o||x.b));b.onclick=()=>openPick(x.i.id);li.append(b);return li}));
   $('pnone').hidden=!L.length||!P.none.length;$('pnone').textContent='Še brez cene: '+P.none.map(i=>str(i.name)).join(', ')+'.';
   $('plan').hidden=!L.length;$('pgo').hidden=$('pmax').hidden=!P.got.length;$('noplan').hidden=!!L.length;$('ptitle').hidden=!L.length;
-  const [a,b]=!active.length&&!prices.length?['Kje je ta teden ceneje?','Ko bodo cene prebrane, bosta tu videla, kje je katera stvar z vajinega seznama cenejša.']:items.some(i=>!i.done)?['Za ta seznam še ni cen.','Za nove stvari se cene preberejo ob naslednjem osveževanju, čez dan približno na dve uri.']:['Seznam je prazen.','Ko nanj kaj dodata, tukaj vidita, kje je to ceneje.'];
+  const [a,b]=!active.length&&!prices.length?['Kje je ta teden ceneje?','Ko bodo cene prebrane, bosta tu videla, kje je katera stvar z vajinega seznama cenejša.']:items.some(i=>!i.done)?['Za ta seznam še ni cen.','Tapni »Poišči cene« in v nekaj minutah se pokažejo tukaj.']:['Seznam je prazen.','Ko nanj kaj dodata, tukaj vidita, kje je to ceneje.'];
   $('noplan').firstElementChild.textContent=a;$('noplan').lastElementChild.textContent=b;
   [...$('pmax').children].forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===most));
-  $('srow').replaceChildren(...SHOPS.map(([id,n])=>{const li=el('li'),b=el('button'),d=el('span','tx'),K=active.filter(k=>k.s===id),c=K.reduce((s,k)=>s+k.o.filter(o=>o.b>=t).length,0),end=K.map(k=>k.to).sort().pop(),W=prices.find(p=>p.s===id),old=W&&Date.now()-W.at>2*864e5;
+  $('srow').replaceChildren(...SHOPS.map(([id,n])=>{const li=el('li'),b=el('button'),d=el('span','tx'),K=active.filter(k=>k.s===id),c=K.reduce((s,k)=>s+k.o.filter(o=>o.b>=t).length,0),end=K.map(k=>k.to).sort().pop(),W=prices.find(p=>p.s===id),old=W&&Date.now()-W.at>(id==='hofer'?7:2)*864e5;
     d.append(badge(el('span','st'),id),el('small',0,W&&!K.length?(old?'Cene niso osvežene od ':(id==='hofer'?'Cene prek Nakupka, ':'Spletne cene, '))+when(W.at):K.length?count(c,'znižanje','znižanji','znižanja','znižanj')+', velja do '+day(end)+(W?(id==='hofer'?', cene prek Nakupka ':', spletne cene ')+when(W.at):''):'Ni veljavnega kataloga'));b.append(d,el('span','link',K.length?'Uredi':W?'Dodaj katalog':'Dodaj'));b.setAttribute('aria-label',(K.length?'Uredi katalog ':'Dodaj katalog ')+n);b.onclick=()=>openCat(id);li.append(b);return li}))}
 [['1','V eni trgovini'],['2','V dveh'],['0','Kjer je najceneje']].forEach(([n,t])=>{const b=el('button',0,t);b.dataset.n=n;b.onclick=()=>{most=+n;try{localStorage.setItem('nn-most',n)}catch{}drawShop()};$('pmax').append(b)});
 const slim=o=>({n:o.n,c:o.c,r:o.r||0,x:o.x,b:o.b});
@@ -442,7 +467,7 @@ async function connect(code){
     if(sn.metadata.fromCache&&sn.empty&&!live[n])return;
     live[n]=true;set(sn.docs.map(d=>({...d.data(),id:d.id})));render()},dead);
   sub('items',v=>store.set('items',items=v));sub('cards',v=>store.set('cards',cards=v));sub('history',v=>hist=new Map(v.map(h=>[h.id,h])));
-  sub('meta',v=>{setCats(v.filter(r=>r.id.startsWith('offers-')));setPrices(v.filter(r=>r.id.startsWith('prices-')));own=v.filter(r=>r.id.startsWith('recipe-'));drawRecs()});
+  sub('meta',v=>{setCats(v.filter(r=>r.id.startsWith('offers-')));homeP=v.filter(r=>r.id.startsWith('prices-'));keys=v.find(r=>r.id==='zagon')||{};lastRun=v.find(r=>r.id==='run')||{};openBox(clean(keys.box)||clean(v.find(r=>r.id==='box')?.c));putPrices();own=v.filter(r=>r.id.startsWith('recipe-'));drawRecs()});
 }
 
 /* ---- povezovanje telefonov ---- */

@@ -6,7 +6,7 @@ Skupni nakupovalni seznam in kartice zvestobe. Spletna aplikacija za namestitev 
 - `src/ai.js`: vir za `lib/ai.js` (recepti in branje katalogov z umetno inteligenco prek Firebase AI Logic)
 - `lib/pdf*.mjs`: pdf.js 4.10.38 (Apache 2.0), nariše strani kataloga; naloži se šele ob dodajanju kataloga
 - `recipes.js`: vgrajeni recepti
-- `sw.js`: ob vsaki spremembi datotek povečaj številko (tudi v `index.html` pri `ver`) `nakup-13`
+- `sw.js`: ob vsaki spremembi datotek povečaj številko (tudi v `index.html` pri `ver`) `nakup-14`
 
 Gostuje na poljubnem naslovu HTTPS, na primer GitHub Pages. Kode seznama ne shranjuj v repozitorij.
 
@@ -17,4 +17,5 @@ Gostuje na poljubnem naslovu HTTPS, na primer GitHub Pages. Kode seznama ne shra
 - V Settings → Secrets and variables → Actions mora biti skrivnost `HOME_CODE` s kodo seznama. Kode nikoli ne zapiši v datoteke.
 - `cene/pravila.mjs`: kaj pomenijo vsakdanja imena (oddelek, izključene besede). Sem dodaj izjeme, če je izbran napačen izdelek.
 - GitHub urnik po 60 dneh brez sprememb v repozitoriju ustavi. Znova ga vklopiš v zavihku Actions → Cene → Enable workflow.
-- Hofer samodejno branje zavrača. Zanj sta na voljo dodajanje kataloga v zavihku Trgovine in nabiralnik: `cene/nabiralnik.mjs` na zahtevo zapiše cene v ločen zasebni prostor s kodo v skrivnosti `HOFER_CODE`, naslednji zagon pa jih prenese v seznam. V nabiralniku so samo imena stvari in cene. Datotek s cenami ne shranjuj v repozitorij.
+- Gumb »Poišči cene« v aplikaciji zažene isto opravilo prek GitHub API. Ključa (`gh`, `cl`) sta v zasebnem seznamu (`meta/zagon`), nikoli v repozitoriju.
+- Hofer samodejno branje zavrača, Nakupko pa ne dovoli klicev iz drugih spletnih aplikacij. Zato opravilo ob kliku sproži opravilo v Claudu, ki prek uradne povezave Nakupko poišče manjkajoče cene in jih s `cene/nabiralnik.mjs` zapiše v ločen nabiralnik. V njem so samo imena stvari in cene. Datotek s cenami ne shranjuj v repozitorij.

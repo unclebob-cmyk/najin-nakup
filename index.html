@@ -46,12 +46,14 @@
     <div class="empty" id="norec" hidden><h2>Tega recepta še ni v zbirki.</h2><p>Poišči ga na spletu, prekopiraj sestavine sem in aplikacija bo iz njih naredila seznam.</p><div class="act"><a class="main" id="rweb" target="_blank" rel="noopener">Poišči na spletu</a><button class="plain" id="radd">Dodaj recept</button></div></div>
   </section>
   <section class="shop" aria-label="Trgovine">
+    <button class="main" id="pfind" hidden>Poišči cene</button><p class="hint" id="pst" role="status" hidden></p>
     <h2 class="t" id="ptitle" hidden>Kje kupiti</h2>
     <div id="plan" hidden><div class="tags" id="pmax" role="group" aria-label="Število trgovin"></div><ul class="deals" id="prow"></ul><p id="pnone" hidden></p>
       <button class="main" id="pgo">Razporedi seznam po trgovinah</button><p class="hint">Cene so iz spletnih trgovin in katalogov. V trgovini so lahko drugačne, zato jih preveri na polici.</p></div>
     <div class="empty" id="noplan"><h2></h2><p></p></div>
     <h2 class="t">Cene in katalogi</h2>
     <ul class="deals" id="srow"></ul>
+    <button class="link" id="pkeys">Nastavitve iskanja cen</button>
   </section>
 </main>
 <nav aria-label="Pogled">
@@ -133,8 +135,19 @@
   <div class="act"><button class="main" id="lshare">Pošlji povabilo</button><button class="plain" id="lcopy">Kopiraj kodo</button></div>
   <button class="plain" id="install" hidden>Namesti aplikacijo na ta telefon</button>
   <div class="act"><button class="link" id="leave">Odklopi ta telefon</button><button class="plain" data-close>Zapri</button></div>
-  <p id="ver">Različica 13</p>
+  <p id="ver">Različica 14</p>
 </div></dialog>
+<dialog id="zdlg" class="sheet"><form class="f" id="zf" novalidate>
+  <h2>Vklopi iskanje cen</h2>
+  <p>To urediš enkrat. Ključa se shranita v vajin zasebni seznam in delujeta na obeh telefonih.</p>
+  <label class="l">Ključ za GitHub<input id="zgh" type="password" autocomplete="off" placeholder="github_pat_…"></label>
+  <p class="hint"><a href="https://github.com/settings/personal-access-tokens/new?name=Najin%20nakup&description=Gumb%20Poi%C5%A1%C4%8Di%20cene&actions=write" target="_blank" rel="noopener">Ustvari ključ</a> samo za repozitorij najin-nakup, z dovoljenjem Actions: Read and write.</p>
+  <label class="l">Ključ za Claude (za Hofer)<input id="zcl" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
+  <p class="hint">Ustvariš ga v <a href="https://claude.ai/code/routines/trig_012JBCoRopQJdmy1gb2ztS4G" target="_blank" rel="noopener">opravilu Hoferjeve cene</a>. Brez njega se iščejo samo Spar, Lidl in Eurospin.</p>
+  <label class="l">Koda nabiralnika (za Hofer)<input id="zbox" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+  <p class="err" id="zerr" role="alert" hidden></p>
+  <div class="act"><button class="main">Shrani</button><button type="button" class="plain" data-close>Prekliči</button></div>
+</form></dialog>
 <div id="pair" hidden><div>
   <h1>Najin nakup</h1><p id="ptext">Skupni seznam in kartice zvestobe na obeh telefonih.</p>
   <section id="pios" hidden><h2>Najprej jo namesti</h2><ol><li>V Safariju tapni gumb za deljenje.</li><li>Izberi »Dodaj na začetni zaslon«.</li><li>Odpri novo ikono in tam nadaljuj.</li></ol>

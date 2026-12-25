@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: '23 4-20/2 * * *'
   workflow_dispatch:
+    inputs:
+      preizkus:
+        description: Preveri tudi, ali se trgovine odzivajo
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -17,7 +22,7 @@ jobs:
         with:
           node-version: 22
       - name: Preizkus trgovin
-        if: github.event_name == 'workflow_dispatch'
+        if: inputs.preizkus
         run: node cene/osvezi.mjs --preizkus
       - name: Osveži cene
         run: node cene/osvezi.mjs

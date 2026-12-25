@@ -149,3 +149,5 @@ a.main{display:grid;place-items:center;text-decoration:none}
 .pr{flex:none;display:grid;justify-items:end;font-variant-numeric:tabular-nums}.pr b{font:700 20px/1.1 Gabarito,Figtree,sans-serif}.pr s{font-size:14px;color:var(--soft)}
 .f0{display:grid;gap:14px}#khave{list-style:none;margin:0;padding:0}#khave li{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line)}
 #kdlg .hd,#odlg .hd{margin:0;align-items:start}#kdlg a.link{padding:0}
+#pfind{width:100%;min-height:54px;margin-bottom:22px}#pfind:disabled{opacity:.7}#pfind:not([hidden])+#pst:not([hidden]){margin:-10px 0 24px}#pkeys{margin-top:18px}
+.hint a{color:var(--redink);font-weight:600}
