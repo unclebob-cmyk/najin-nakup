@@ -229,10 +229,10 @@ $('rq').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
 $('rtags').append(...TAGS.map(([v,t])=>{const b=el('button',0,t);b.setAttribute('aria-pressed',v===tag);b.onclick=()=>{tag=v;[...$('rtags').children].forEach(x=>x.setAttribute('aria-pressed',x===b));drawRecs()};return b}));
 
 /* Priloge za 4 osebe za recepte, ki svojih nimajo. */
-const SIDES={riz:{n:'Riž',s:['300 g riž','~sol'],d:'Riž operi in ga v dvakratni količini slane vode pokrito kuhaj približno 15 minut.'},
-  test:{n:'Testenine',s:['400 g testenine','~sol'],d:'Testenine skuhaj v veliki količini slane vode po navodilih na embalaži.'},
-  pire:{n:'Pire krompir',s:['1 kg krompir','2 dl mleko','40 g maslo','~sol'],d:'Krompir olupi, skuhaj do mehkega in pretlači z vročim mlekom in maslom.'},
-  pecen:{n:'Pečen krompir',s:['1 kg krompir','3 žlice ~oljčno olje','~rožmarin','~sol'],d:'Krompir nareži na krhlje, začini in peci 40 minut na 200 °C. Vmes ga enkrat obrni.'},
+const SIDES={riz:{n:'Riž',s:['300 g riž','~sol'],d:'Riž speri, da je voda bistra. Daj ga v dvakratno količino osoljene vode, zavri in pokritega na najnižjem ognju kuhaj 12 do 15 minut, da vpije vodo. Vmes ga ne mešaj. Odstavi, pokritega pusti še 5 minut in razrahljaj z vilicami.'},
+  test:{n:'Testenine',s:['400 g testenine','~sol'],d:'Zavri velik lonec dobro osoljene vode. Testenine kuhaj minuto manj, kot piše na embalaži, in vmes premešaj. Pred odcejanjem prihrani skodelico vode. Zmešaj jih z omako in nekaj žlicami prihranjene vode, da se je oprimejo.'},
+  pire:{n:'Pire krompir',s:['1 kg krompir','2 dl mleko','40 g maslo','~sol'],d:'Krompir olupi, nareži na enake kose in ga daj v hladno osoljeno vodo. Od vretja kuhaj 15 do 20 minut, da ga nož zlahka prebode. Odcedi, pusti minuto, da izpari, in pretlači. Dodaj maslo in po malem vroče mleko, da je pire gladek.'},
+  pecen:{n:'Pečen krompir',s:['1 kg krompir','3 žlice ~oljčno olje','~rožmarin','~sol'],d:'Pečico segrej na 200 °C. Krompir nareži na enako velike krhlje, osuši in zmešaj z oljem, rožmarinom in soljo. Razporedi ga v eni plasti in peci 40 do 45 minut. Po 20 minutah ga obrni. Pripravljen je, ko je zunaj zlato rjav, znotraj pa mehak.'},
   kruh:{n:'Kruh',s:['1 bel kruh'],d:'Kruh nareži in po želji popeci.'},
   solata:{n:'Zelena solata',s:['1 zelena solata','2 žlici ~oljčno olje','1 žlica ~kis','~sol'],d:'Solato operi, osuši in tik pred serviranjem začini z oljem, kisom in soljo.'}};
 const FULL=/(^| )(riz|testenin|spaget|makaron|rezanc|krompir|polent|kruh|njoki|tortilj|lepinj|bombet|toast|kas|jesprenj|listi|vlecen|moka za)/;
