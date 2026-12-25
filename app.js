@@ -1,5 +1,5 @@
 {
-const $=i=>document.getElementById(i);
+const cfg=window.FIREBASE_CONFIG,$=i=>document.getElementById(i);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').trim();
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -221,8 +221,8 @@ function search(q){const T=words(q).filter(w=>w.length>1&&!STOP.has(w)).map(stem
 function drawRecs(){const q=$('rq').value.trim(),L=search(q).filter(r=>!tag||r.g.split(' ').includes(tag));
   sync($('recs'),L.map(r=>({k:r.id,r})),x=>{const li=el('li'),b=el('button');b.append(el('b'),el('span'));b.onclick=()=>openRec(x.k);li.append(b);return li},
     (li,{r})=>{const[b,s]=li.firstChild.children;b.textContent=r.t;s.textContent=(r.own?'Najin recept':r.m+' min')+', za '+r.p+(r.p===1?' osebo':r.p===2?' osebi':r.p<5?' osebe':' oseb')});
-  $('norec').hidden=L.length>0;$('norec').querySelector('h2').textContent=q?'Tega recepta še ni v zbirki.':'Tukaj še ni receptov.';$('rweb').hidden=!q;$('rweb').href='https://www.google.com/search?q='+encodeURIComponent('recept '+q)}
-$('rq').oninput=drawRecs;$('rq').onkeydown=e=>e.key==='Enter'&&e.target.blur();
+  drawAi(q);$('norec').hidden=L.length>0;$('norec').querySelector('h2').textContent=q?'Tega recepta še ni v zbirki.':'Tukaj še ni receptov.';$('rweb').hidden=!q;if(q&&AI?.key)$('norec').querySelector('p').textContent='Sestavi ga lahko umetna inteligenca z gumbom zgoraj. Lahko pa ga poiščeš na spletu in prekopiraš sestavine.';$('rweb').href='https://www.google.com/search?q='+encodeURIComponent('recept '+q)}
+$('rq').oninput=()=>{$('raerr').hidden=true;drawRecs()};$('rq').onkeydown=e=>e.key==='Enter'&&e.target.blur();
 $('rtags').append(...TAGS.map(([v,t])=>{const b=el('button',0,t);b.setAttribute('aria-pressed',v===tag);b.onclick=()=>{tag=v;[...$('rtags').children].forEach(x=>x.setAttribute('aria-pressed',x===b));drawRecs()};return b}));
 
 const parts=()=>cur.s.map(ing).filter(x=>x.name).map(x=>({...x,q:amt(x.n==null?null:x.n*people/cur.p,x.u),b:amt(x.n==null?null:x.n*people/cur.p,x.u,true)}));
@@ -231,8 +231,9 @@ const things=n=>{const m=n%100;return n+(m===1?' stvar':m===2?' stvari':m===3||m
 function drawRec(){$('rp').textContent=people;$('rminus').disabled=people<2;
   $('ring').replaceChildren(...parts().map((x,i)=>{const li=el('li'),l=el('label'),c=el('input');c.type='checkbox';c.id='ri'+i;c.checked=off.get(i)??!x.basic;c.onchange=()=>{off.set(i,c.checked);cta()};l.append(c,el('span',0,x.name),el('em',0,x.q));li.append(l);return li}));cta()}
 const cta=()=>{const n=chosen().length;$('rgo').disabled=!n;$('rgo').textContent=n?'Dodaj '+things(n)+' na seznam':'Označi, kaj potrebujeta'};
-function openRec(id){cur=all().find(r=>r.id===id);if(!cur)return;people=cur.p;off=new Map();$('rname').textContent=cur.t;$('rmeta').textContent=cur.own?'Najin recept':cur.m+' minut. Označi, česar doma nimata.';
-  $('rsteps').replaceChildren(...cur.d.map(t=>el('li',0,t)));const ok=/^https:\/\//.test(cur.url||'');$('rlink').hidden=!ok;if(ok)$('rlink').href=cur.url;$('redit').hidden=!cur.own;drawRec();$('rdlg').showModal();$('rdlg').scrollTop=0}
+const openRec=id=>{const r=all().find(r=>r.id===id);if(r)showRec(r)};
+function showRec(r){cur=r;people=cur.p;off=new Map();$('rname').textContent=cur.t;$('rmeta').textContent=cur.own?'Najin recept':cur.m+' minut. '+(cur.ai?'Sestavila ga je umetna inteligenca, zato pri alergijah preveri sestavine.':'Označi, česar doma nimata.');$('raiact').hidden=!cur.ai;$('rsave').disabled=false;$('rsave').textContent='Shrani med najine';
+  $('rsteps').replaceChildren(...cur.d.map(t=>el('li',0,t)));const ok=/^https:\/\//.test(cur.url||'');$('rlink').hidden=!ok;if(ok)$('rlink').href=cur.url;$('redit').hidden=!cur.own;drawRec();if(!$('rdlg').open)$('rdlg').showModal();$('rdlg').scrollTop=0}
 $('rminus').onclick=()=>{if(people>1){people--;drawRec()}};$('rplus').onclick=()=>{if(people<30){people++;drawRec()}};
 $('rgo').onclick=()=>{
   /* Iste sestavine se združijo s tistimi, ki so že na seznamu. */
@@ -241,6 +242,23 @@ $('rgo').onclick=()=>{
     if(had){const old=strip(had),qty=had.done?x.qty:plus(str(had.qty),x.qty);undo.push([had.id,()=>db.doc('items/'+had.id).set(old)]);return[had.id,()=>db.doc('items/'+had.id).update({qty,done:false,...(had.done?{at:Date.now()}:{})})]}
     const id=uid(),d={name:x.name,qty:x.qty,cat:guess(x.name),done:false,at:Date.now()+n++};undo.push([id,()=>db.doc('items/'+id).delete()]);return[id,()=>db.doc('items/'+id).set(d)]});
   $('rdlg').close();Promise.all(jobs.map(j=>save(...j))).then(r=>r.every(Boolean)&&toast(cur.t+': '+things(jobs.length)+' na seznamu.',()=>undo.forEach(j=>save(...j))))};
+
+/* Umetna inteligenca: recept po želji, če je v config.js vpisan ključ. */
+const AI=window.AI_CONFIG;let thinking=false,wish='',given=[];
+function drawAi(q){$('rai').hidden=!AI?.key||!(q||thinking);$('rai').disabled=thinking;$('rai').textContent=thinking?'Sestavljam recept …':'Sestavi recept: '+q}
+async function askAi(q,again){if(thinking)return;const fail=t=>{if(again&&$('rdlg').open)toast(t);else{$('raerr').textContent=t;$('raerr').hidden=false}};
+  if(!navigator.onLine)return fail('Za nov recept potrebuješ internet.');
+  if(!again)given=[];wish=q;thinking=true;$('raerr').hidden=true;$('rother').disabled=true;$('rother').textContent=again?'Sestavljam …':'Predlagaj drugačnega';drawAi(q);
+  try{const f=await lib('ai.js','NakupAI'),r=await f(cfg,AI,q.slice(0,200)+(given.length?'\n\nPredlagaj drugačno jed ali izvedbo, kot so bile te: '+given.join(', '):''));
+    const s=lines(r?.s).map(x=>x.trim().slice(0,120)).filter(Boolean).slice(0,40),t=str(r?.t).trim().slice(0,80);
+    if(!t||!s.length)fail('Iz tega ne znam sestaviti recepta. Napiši jed ali sestavine.');
+    else if(again&&!$('rdlg').open);
+    else{given.push(t);showRec({id:'ai',ai:true,t,k:'',g:'',m:Math.max(1,Math.round(+r.m)||30),p:Math.min(30,Math.max(1,Math.round(+r.p)||4)),s,d:lines(r.d).map(x=>x.replace(/^\d+[.)]\s+/,'').slice(0,1000)).slice(0,20)})}}
+  catch(e){console.error(e);const m=str(e?.message);fail(/429|402|quota|exhausted|billing|credit/i.test(m)?'Umetna inteligenca je dosegla omejitev porabe. Poskusi pozneje.':/app.?check|recaptcha|401|403/i.test(m)?'Umetna inteligenca je zavrnila dostop. Preveri nastavitve App Check v Firebase.':'Recepta ni bilo mogoče sestaviti. Poskusi znova.')}
+  finally{thinking=false;$('rother').disabled=false;$('rother').textContent='Predlagaj drugačnega';drawAi($('rq').value.trim())}}
+$('rai').onclick=()=>askAi($('rq').value.trim());$('rother').onclick=()=>askAi(wish,true);
+$('rsave').onclick=async()=>{const c=cur,id='recipe-'+uid(),b=$('rsave');b.disabled=true;
+  if(await save(id,()=>db.doc('meta/'+id).set({t:c.t,p:c.p,s:c.s,d:c.d,url:'',at:Date.now()}))){if(cur===c)b.textContent='Shranjeno'}else b.disabled=false};
 
 /* Najini recepti so v zbirki "meta", ki jo pravila v Firebase že dovolijo. */
 function openRed(r,name){recEd=r?.id||null;$('rtitle').textContent=r?'Uredi recept':'Nov recept';$('rn').value=r?.t||name||'';$('rpp').value=r?.p||4;$('ri').value=(r?.s||[]).join('\n');$('rd').value=(r?.d||[]).join('\n');$('ru').value=r?.url||'';$('rdel').hidden=!r;$('redlg').showModal()}
@@ -251,7 +269,7 @@ $('rf').onsubmit=async e=>{e.preventDefault();const s=split($('ri').value),n=$('
 $('rdel').onclick=()=>{const r=own.find(x=>x.id===recEd);$('redlg').close();if(r)save(r.id,()=>db.doc('meta/'+r.id).delete()).then(ok=>ok&&toast('Recept je izbrisan.',()=>save(r.id,()=>db.doc('meta/'+r.id).set(strip(r)))))};
 
 /* ---- sinhronizacija: Firestore, ki hrani tudi kopijo za delo brez povezave ---- */
-const AB='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',cfg=window.FIREBASE_CONFIG;
+const AB='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>AB[b%32]).join('');
 const nice=c=>c.replace(/(.{4})(?=.)/g,'$1-');
 const clean=t=>{const s=String(t).split('#').pop().toUpperCase().replace(/[^A-Z0-9]/g,'');return s.length===16&&[...s].every(c=>AB.includes(c))?s:null};

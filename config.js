@@ -7,3 +7,6 @@ window.FIREBASE_CONFIG = {
   messagingSenderId: "526959977353",
   appId: "1:526959977353:web:46acffdee5d1b3da227758"
 };
+
+/* Umetna inteligenca (Firebase AI Logic). key je javni ključ reCAPTCHA Enterprise; dokler je null, je gumb v aplikaciji skrit. */
+window.AI_CONFIG = { key: null, model: "gemini-3.5-flash-lite" };

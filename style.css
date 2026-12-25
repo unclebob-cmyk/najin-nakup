@@ -126,6 +126,7 @@ textarea{font:inherit;color:inherit;width:100%;border:1px solid var(--line);bord
 #recs,#ring{list-style:none;margin:0;padding:0}
 #recs button{width:100%;min-height:64px;text-align:start;border-bottom:1px solid var(--line);padding:10px 0;display:block}
 #recs b{display:block;font:700 19px/1.2 Gabarito,Figtree,sans-serif}#recs span{font-size:15px;color:var(--soft)}
+#rai{width:100%;margin:8px 0;min-height:54px;padding:8px 16px;overflow-wrap:anywhere}#rai:disabled{opacity:.7}
 a.main{display:grid;place-items:center;text-decoration:none}
 .x{flex:none;width:44px;display:grid;place-items:center}#rdlg .hd{margin:0;align-items:start}#rmeta{color:var(--soft)}
 .serv{display:flex;align-items:center;gap:6px}.serv b{flex:1}.serv button{width:48px;font-size:26px;line-height:1;background:var(--field);border-radius:12px}.serv output{width:40px;text-align:center;font-weight:600;font-size:20px}

@@ -39,6 +39,8 @@
     <div class="hd"><h2 class="t">Recepti</h2><button class="link" id="newrec">Dodaj svojega</button></div>
     <input id="rq" type="search" aria-label="Kaj bi kuhala?" placeholder="Kaj bi kuhala? Npr. nekaj s piščancem" autocomplete="off" enterkeyhint="search" maxlength="80">
     <div class="tags" id="rtags"></div>
+    <button class="main" id="rai" hidden></button>
+    <p class="err" id="raerr" role="alert" hidden></p>
     <ul id="recs"></ul>
     <div class="empty" id="norec" hidden><h2>Tega recepta še ni v zbirki.</h2><p>Poišči ga na spletu, prekopiraj sestavine sem in aplikacija bo iz njih naredila seznam.</p><div class="act"><a class="main" id="rweb" target="_blank" rel="noopener">Poišči na spletu</a><button class="plain" id="radd">Dodaj recept</button></div></div>
   </section>
@@ -83,6 +85,7 @@
   <ol id="rsteps"></ol>
   <a class="link" id="rlink" target="_blank" rel="noopener" hidden>Odpri izvirni recept</a>
   <button class="link" id="redit" hidden>Uredi recept</button>
+  <div class="act" id="raiact" hidden><button class="plain" id="rsave">Shrani med najine</button><button class="plain" id="rother">Predlagaj drugačnega</button></div>
   <div class="stick"><button class="main" id="rgo"></button></div>
 </div></dialog>
 <dialog id="redlg" class="sheet"><form class="f" id="rf">
@@ -103,7 +106,7 @@
   <div class="act"><button class="main" id="lshare">Pošlji povabilo</button><button class="plain" id="lcopy">Kopiraj kodo</button></div>
   <button class="plain" id="install" hidden>Namesti aplikacijo na ta telefon</button>
   <div class="act"><button class="link" id="leave">Odklopi ta telefon</button><button class="plain" data-close>Zapri</button></div>
-  <p id="ver">Različica 3</p>
+  <p id="ver">Različica 4</p>
 </div></dialog>
 <div id="pair" hidden><div>
   <h1>Najin nakup</h1><p id="ptext">Skupni seznam in kartice zvestobe na obeh telefonih.</p>
