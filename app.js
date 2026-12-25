@@ -254,7 +254,7 @@ async function askAi(q,again){if(thinking)return;const fail=t=>{if(again&&$('rdl
     if(!t||!s.length)fail('Iz tega ne znam sestaviti recepta. Napiši jed ali sestavine.');
     else if(again&&!$('rdlg').open);
     else{given.push(t);showRec({id:'ai',ai:true,t,k:'',g:'',m:Math.max(1,Math.round(+r.m)||30),p:Math.min(30,Math.max(1,Math.round(+r.p)||4)),s,d:lines(r.d).map(x=>x.replace(/^\d+[.)]\s+/,'').slice(0,1000)).slice(0,20)})}}
-  catch(e){console.error(e);const m=str(e?.message);fail(/429|402|quota|exhausted|billing|credit/i.test(m)?'Umetna inteligenca je dosegla omejitev porabe. Poskusi pozneje.':/app.?check|recaptcha|401|403/i.test(m)?'Umetna inteligenca je zavrnila dostop. Preveri nastavitve App Check v Firebase.':'Recepta ni bilo mogoče sestaviti. Poskusi znova.')}
+  catch(e){console.error(e);const m=str(e?.message);fail(/429|402|quota|exhausted|billing|credit/i.test(m)?'Umetna inteligenca je dosegla omejitev porabe. Poskusi pozneje.':/app.?check|recaptcha|401|403/i.test(m)?'Umetna inteligenca je zavrnila dostop. Preveri AI Logic in App Check v Firebase. ('+m.slice(0,160)+')':'Recepta ni bilo mogoče sestaviti. Poskusi znova.')}
   finally{thinking=false;$('rother').disabled=false;$('rother').textContent='Predlagaj drugačnega';drawAi($('rq').value.trim())}}
 $('rai').onclick=()=>askAi($('rq').value.trim());$('rother').onclick=()=>askAi(wish,true);
 $('rsave').onclick=async()=>{const c=cur,id='recipe-'+uid(),b=$('rsave');b.disabled=true;
