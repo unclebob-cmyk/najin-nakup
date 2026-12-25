@@ -27,6 +27,19 @@ const parse=t=>{t=t.trim().replace(/\s+/g,' ');let m;
   if(m=t.match(new RegExp('^(.+?)\\s+(x?\\s?\\d+(?:[.,]\\d+)?\\s?'+UN+'?)$','i')))return{name:m[1],qty:m[2].replace(/\s?x\s?/i,'')};
   return{name:t,qty:''}};
 
+/* ---- trgovine: oznaka, ime, barva, stran z uradnimi katalogi ---- */
+const SHOPS=[['spar','Spar','#2f7d3b','https://www.spar.si/letak'],['merc','Mercator','#cf2e1c','https://www.mercator.si/katalogi/'],['hofer','Hofer','#1c2f6e','https://www.hofer.si/aktualni-letaki-in-brosure'],['lidl','Lidl','#0a6aa8','https://www.lidl.si/'],['tus','Tuš','#4d6b12','https://www.tus.si/aktualno/katalogi-in-revije/'],['euro','Eurospin','#f2c230','https://www.eurospin.si/'],['dm','dm','#6b2a7a','https://www.dm.si/']];
+const shop=id=>SHOPS.find(s=>s[0]===id);
+const today=()=>new Date().toLocaleDateString('sv');
+const usual=n=>{const s=hist.get(key(n))?.st;return shop(s)?s:''};
+/* Trgovina iz znižanja velja samo do konca akcije. */
+const deal=i=>i.o&&shop(i.s)&&str(i.o.b)>=today()?i.o:null;
+const shopOf=i=>i.o&&!deal(i)?usual(i.name):shop(i.s)?i.s:'';
+const dept=i=>{const n=CATS.findIndex(c=>c[0]===i.cat);return n<0?CATS.length:n};
+const eur=n=>Number(n).toFixed(2).replace('.',',')+' €';
+const badge=(e,id)=>{const s=shop(id);e.hidden=!s;if(s){e.textContent=s[1];e.style.cssText=`background:${s[2]};color:${ink(s[2])}`}return e};
+let byShop=false;
+
 /* ---- stanje ---- */
 let db=null,items=[],cards=[],hist=new Map(),live={items:false,cards:false},canWrite=true,editing=null,cediting=null,shown=null;
 const DEF=['Mleko','Kruh','Jajca','Maslo','Banane','Jogurt','Sir','Testenine','Kava','Paradižnik','Toaletni papir'];
@@ -56,17 +69,19 @@ const TICK='<svg width="18" height="18" fill="none" stroke="currentColor" stroke
 const mkRow=x=>{
   if(x.h){const li=el('li');if(x.h==='done'){li.className='gone';li.append(el('h2',0,'V vozičku'));const b=el('button','link','Počisti kupljeno');b.onclick=clearDone;li.append(b)}else li.append(el('h2',0,x.t));return li}
   const li=el('li','item'),b=el('button','tick'),m=el('button','more');b.setAttribute('role','checkbox');
-  const box=el('span','box');box.innerHTML=TICK;b.append(box,el('span','nm'),el('span','qty'));
+  const box=el('span','box'),nm=el('span','nm');box.innerHTML=TICK;nm.append(el('span'),el('small'));b.append(box,nm,el('span','qty'),el('span','st'));
   m.innerHTML='<svg width="22" height="22" fill="currentColor"><circle cx="4" cy="11" r="2"/><circle cx="11" cy="11" r="2"/><circle cx="18" cy="11" r="2"/></svg>';
   b.onclick=()=>toggle(x.k);m.onclick=()=>openEdit(x.k);li.append(b,m);return li};
 const upRow=(li,x)=>{if(x.h)return;const i=x.i;li.classList.toggle('on',!!i.done);const b=li.firstChild;b.setAttribute('aria-checked',!!i.done);
-  const n=b.children[1],y=b.children[2];if(n.textContent!==str(i.name))n.textContent=str(i.name);if(y.textContent!==str(i.qty))y.textContent=str(i.qty);y.hidden=!i.qty;li.lastChild.setAttribute('aria-label','Uredi '+str(i.name))};
+  const [n,o]=b.children[1].children,y=b.children[2],s=shopOf(i),d=deal(i);if(n.textContent!==str(i.name))n.textContent=str(i.name);o.hidden=!d||!!i.done;o.textContent=d?str(d.n)+', '+eur(d.c)+(d.x?', '+str(d.x):''):'';badge(b.children[3],byShop&&!i.done?'':s);if(y.textContent!==str(i.qty))y.textContent=str(i.qty);y.hidden=!i.qty;li.lastChild.setAttribute('aria-label','Uredi '+str(i.name))};
 const plural=n=>n%100===1?'stvar':'stvari';
 const ink=c=>{const n=parseInt(c.slice(1),16),f=v=>(v/=255)<=.03928?v/12.92:((v+.055)/1.055)**2.4;const L=.2126*f(n>>16)+.7152*f(n>>8&255)+.0722*f(n&255);return L>.24?'#1a1010':'#fff'};
 const col=c=>/^#[0-9a-f]{6}$/i.test(c)?c:'#5a2a6b';
 function render(){
   const open=items.filter(i=>!i.done),done=items.filter(i=>i.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0)),L=[];
-  for(const [id,t] of CATS){const g=open.filter(i=>(CATS.some(c=>c[0]===i.cat)?i.cat:'dru')===id).sort((a,b)=>(a.at||0)-(b.at||0));if(g.length){L.push({k:'h-'+id,h:id,t});g.forEach(i=>L.push({k:i.id,i}))}}
+  const by=open.some(shopOf);$('sort').hidden=!by;[...$('sort').children].forEach(b=>b.setAttribute('aria-pressed',(b.dataset.by==='shop')===byShop));
+  if(by&&byShop)for(const [id,t] of [...SHOPS,['','Kjer koli']]){const g=open.filter(i=>shopOf(i)===id).sort((a,b)=>dept(a)-dept(b)||(a.at||0)-(b.at||0));if(g.length){L.push({k:'s-'+id,h:'s-'+id,t});g.forEach(i=>L.push({k:i.id,i}))}}
+  else for(const [id,t] of CATS){const g=open.filter(i=>(CATS.some(c=>c[0]===i.cat)?i.cat:'dru')===id).sort((a,b)=>(a.at||0)-(b.at||0));if(g.length){L.push({k:'h-'+id,h:id,t});g.forEach(i=>L.push({k:i.id,i}))}}
   if(done.length){L.push({k:'h-done',h:'done'});done.forEach(i=>L.push({k:i.id,i}))}
   sync($('rows'),L,mkRow,upRow);
   const ready=live.items||items.length;
@@ -78,6 +93,7 @@ function render(){
   const C=[...cards].sort((a,b)=>str(a.name).localeCompare(str(b.name),'sl'));
   sync($('cards'),C.map(c=>({k:c.id,c})),x=>{const b=el('button','card');b.append(el('b'),el('span'));b.onclick=()=>openCard(x.k);return b},(b,{c})=>{b.style.background=col(c.color);b.style.color=ink(col(c.color));b.firstChild.textContent=str(c.name);b.lastChild.textContent=str(c.note)||str(c.number)});
   $('nocards').hidden=!live.cards||cards.length>0;
+  drawShop();
 }
 
 /* ---- seznam ---- */
@@ -86,19 +102,21 @@ function addText(t){
   const jobs=[];let last;
   for(const p of parts){let{name,qty}=parse(p);name=name[0].toUpperCase()+name.slice(1,80);const k=key(name),had=items.find(i=>key(i.name)===k);
     if(had){last=had.id;const ch={...(qty?{qty}:{}),...(had.done?{done:false,at:Date.now(),qty}:{})};if(Object.keys(ch).length)jobs.push([had.id,()=>db.doc('items/'+had.id).update(ch)])}
-    else{const id=uid();last=id;const d={name,qty,cat:guess(name),done:false,at:Date.now()+jobs.length};jobs.push([id,()=>db.doc('items/'+id).set(d)])}}
+    else{const id=uid();last=id;const d={name,qty,cat:guess(name),s:usual(name),done:false,at:Date.now()+jobs.length};jobs.push([id,()=>db.doc('items/'+id).set(d)])}}
   if(!jobs.length&&last){flash(last);toast('To je že na seznamu.');return Promise.resolve(true)}
   return Promise.all(jobs.map(j=>save(...j))).then(r=>{if(last)flash(last);return r.every(Boolean)})}
 function flash(id){const e=[...$('rows').children].find(x=>x.dataset.k===id);if(!e)return;e.classList.remove('flash');void e.offsetWidth;e.classList.add('flash');e.onanimationend=()=>e.classList.remove('flash');e.scrollIntoView({block:'nearest'})}
 $('add').onsubmit=async e=>{e.preventDefault();const i=$('new'),t=i.value;if(!t.trim())return;i.value='';if(!await addText(t)&&!i.value)i.value=t};
-const remember=(i,plus)=>{const k=key(i.name),h=hist.get(k);return()=>db.doc('history/'+k).set({name:str(i.name),cat:str(i.cat)||'dru',n:Math.max(0,(h?.n||0)+plus)})};
+const remember=(i,plus,st)=>{const k=key(i.name),h=hist.get(k);return()=>db.doc('history/'+k).set({name:str(i.name),cat:str(i.cat)||'dru',st:st??str(h?.st),n:Math.max(0,(h?.n||0)+plus)})};
 function toggle(id){const i=items.find(x=>x.id===id);if(!i)return;const done=!i.done;
   save(id,()=>db.doc('items/'+id).update({done,doneAt:done?Date.now():0})).then(ok=>ok&&save('h'+key(i.name),remember(i,done?1:-1)))}
 function clearDone(){const old=items.filter(i=>i.done);save('clear',async()=>{for(const i of old)await db.doc('items/'+i.id).delete()}).then(ok=>ok&&toast('Kupljeno je počiščeno.',()=>save('clear',async()=>{for(const i of old)await db.doc('items/'+i.id).set(strip(i))})))}
-$('ecat').append(...CATS.map(([v,t])=>new Option(t,v)));
-function openEdit(id){const i=items.find(x=>x.id===id);if(!i)return;editing=id;$('ename').value=str(i.name);$('eqty').value=str(i.qty);$('ecat').value=CATS.some(c=>c[0]===i.cat)?i.cat:'dru';$('edit').showModal()}
+$('ecat').append(...CATS.map(([v,t])=>new Option(t,v)));$('eshop').append(new Option('Kjer koli',''),...SHOPS.map(([v,t])=>new Option(t,v)));
+function openEdit(id){const i=items.find(x=>x.id===id);if(!i)return;editing=id;$('ename').value=str(i.name);$('eqty').value=str(i.qty);$('ecat').value=CATS.some(c=>c[0]===i.cat)?i.cat:'dru';$('eshop').value=shopOf(i);$('edit').showModal()}
 $('ef').onsubmit=e=>{e.preventDefault();const id=editing,i=items.find(x=>x.id===id),n=$('ename').value.trim();if(!n)return;$('edit').close();if(!i)return toast('Ta izdelek je medtem izbrisan.');
-  const d={name:n,qty:$('eqty').value.trim(),cat:$('ecat').value};save(id,()=>db.doc('items/'+id).update(d)).then(ok=>ok&&d.cat!==i.cat&&save('h'+key(d.name),remember(d,0)))};
+  const s=$('eshop').value,moved=s!==shopOf(i),d={name:n,qty:$('eqty').value.trim(),cat:$('ecat').value,...(moved||key(n)!==key(i.name)?{s,o:null}:{})};
+  /* Ročno izbrana trgovina velja tudi za naslednjič. */
+  save(id,()=>db.doc('items/'+id).update(d)).then(ok=>ok&&(moved||d.cat!==i.cat)&&save('h'+key(n),remember(d,0,moved?s:undefined)))};
 $('edel').onclick=()=>{const i=items.find(x=>x.id===editing);$('edit').close();if(i)save(i.id,()=>db.doc('items/'+i.id).delete()).then(ok=>ok&&toast('Izdelek je izbrisan.',()=>save(i.id,()=>db.doc('items/'+i.id).set(strip(i)))))};
 
 /* ---- kartice ---- */
@@ -173,7 +191,7 @@ $('live').onclick=async()=>{cerr();const v=$('cam').querySelector('video');
 
 /* ---- pogled, zagon ---- */
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
-document.querySelectorAll('dialog.sheet').forEach(d=>{let on;d.onpointerdown=e=>{on=e.target===d};d.onclick=e=>{if(on&&e.target===d)d.close()}});
+document.querySelectorAll('dialog.sheet').forEach(d=>{let on;d.onpointerdown=e=>{on=e.target===d};d.onclick=e=>{if(on&&e.target===d&&!d.dataset.busy)d.close()}});
 $('show').addEventListener('close',()=>{shown=null;lock?.release().catch(()=>{});lock=null});
 const go=t=>{document.body.dataset.tab=t;document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.go===t))};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{go(b.dataset.go);try{localStorage.setItem('nn-tab',b.dataset.go)}catch{}scrollTo(0,0)});
@@ -260,7 +278,7 @@ $('rgo').onclick=()=>{
   const M=new Map();for(const x of chosen()){const k=key(x.name),h=M.get(k);if(h)h.qty=plus(h.qty,x.b);else M.set(k,{name:x.name,qty:x.b})}
   const undo=[];let n=0;const jobs=[...M].map(([k,x])=>{const had=items.find(i=>key(i.name)===k);
     if(had){const old=strip(had),qty=had.done?x.qty:plus(str(had.qty),x.qty);undo.push([had.id,()=>db.doc('items/'+had.id).set(old)]);return[had.id,()=>db.doc('items/'+had.id).update({qty,done:false,...(had.done?{at:Date.now()}:{})})]}
-    const id=uid(),d={name:x.name,qty:x.qty,cat:guess(x.name),done:false,at:Date.now()+n++};undo.push([id,()=>db.doc('items/'+id).delete()]);return[id,()=>db.doc('items/'+id).set(d)]});
+    const id=uid(),d={name:x.name,qty:x.qty,cat:guess(x.name),s:usual(x.name),done:false,at:Date.now()+n++};undo.push([id,()=>db.doc('items/'+id).delete()]);return[id,()=>db.doc('items/'+id).set(d)]});
   $('rdlg').close();Promise.all(jobs.map(j=>save(...j))).then(r=>r.every(Boolean)&&toast(cur.t+(side?' in '+side.n.toLowerCase():'')+': '+things(jobs.length)+' na seznamu.',()=>undo.forEach(j=>save(...j))))};
 
 /* Umetna inteligenca: recept po želji, če je v config.js vpisan ključ. */
@@ -287,6 +305,102 @@ const split=v=>v.split('\n').map(s=>s.trim()).filter(Boolean);
 $('rf').onsubmit=async e=>{e.preventDefault();const s=split($('ri').value),n=$('rn').value.trim(),t=n&&n[0].toUpperCase()+n.slice(1);if(!t||!s.length)return;const id=recEd||'recipe-'+uid(),r={t,p:Math.min(30,Math.max(1,Math.round(+$('rpp').value)||4)),s,pr:cleanSides(own.find(x=>x.id===id)?.pr),d:split($('rd').value).map(x=>x.replace(/^\d+[.)]\s+/,'')),url:$('ru').value.trim(),at:Date.now()};
   if(await save(id,()=>db.doc('meta/'+id).set(r))){own=[...own.filter(x=>x.id!==id),{...r,id}];$('redlg').close();$('rq').value='';drawRecs();openRec(id)}};
 $('rdel').onclick=()=>{const r=own.find(x=>x.id===recEd);$('redlg').close();if(r)save(r.id,()=>db.doc('meta/'+r.id).delete()).then(ok=>ok&&toast('Recept je izbrisan.',()=>save(r.id,()=>db.doc('meta/'+r.id).set(strip(r)))))};
+
+/* ---- znižanja iz katalogov ---- */
+let cats=[],most=0,picking=null,job=null,readO=null,kshop='';
+const NEU=new Set('svez sveza sveze svezi domac domaca domace slovenski slovenska slovensko velik mali mala malo pakiran pakirana rinfuza xxl kos kom kg dag dl ml in ali za iz brez z s'.split(' '));
+const bag=s=>new Set(words(s).filter(w=>!/\d/.test(w)&&w.length>1&&!NEU.has(w)).map(stem));
+/* Cena na kilogram, liter ali kos, izračunana iz pakiranja. */
+const unit=o=>{const m=str(o.p).toLowerCase().match(/^(?:(\d+)\s*[x×]\s*)?(\d+(?:[.,]\d+)?)\s*(kg|dag|g|l|dl|cl|ml|kos\w*|kom\w*)/);if(!m)return null;
+  const [u,k]={kg:['kg',1],dag:['kg',.01],g:['kg',.001],l:['l',1],dl:['l',.1],cl:['l',.01],ml:['l',.001]}[m[3]]||['kos',1],q=(+m[1]||1)*+m[2].replace(',','.')*k;return q>0?{u,v:o.c/q}:null};
+const iso=v=>/^\d{4}-\d\d-\d\d$/.test(v)&&!isNaN(Date.parse(v))?v:'';
+const day=v=>iso(v)?+v.slice(8)+'.\u00a0'+ +v.slice(5,7)+'.':'';
+const cleanO=o=>{const c=Math.round(+o?.c*100)/100,r=Math.round(+o?.r*100)/100,n=str(o?.n).trim().slice(0,90);
+  return n&&c>0&&c<500?{n,v:str(o.v).trim().toLowerCase().slice(0,50),p:str(o.p).trim().slice(0,24),c,r:r>c&&r<c*10?r:0,x:str(o.x).trim().slice(0,50),a:iso(o.a),b:iso(o.b)}:null};
+function setCats(v){cats=v.filter(k=>shop(k.s)).map(k=>({id:k.id,s:k.s,from:iso(k.from),to:iso(k.to),
+  o:(Array.isArray(k.o)?k.o:[]).map(cleanO).filter(Boolean).map((o,i)=>({...o,id:k.id+'-'+i,s:k.s,a:o.a||iso(k.from),b:o.b||iso(k.to),u:unit(o),V:bag(o.v),N:bag(o.v+' '+o.n)}))}))}
+/* Prave ponudbe: ista vrsta izdelka. Podobne: vse besede so v imenu, zato jih potrdi človek. */
+const byPrice=L=>{const c={};L.forEach(o=>o.u&&(c[o.u.u]=(c[o.u.u]||0)+1));const m=Object.keys(c).sort((a,b)=>c[b]-c[a])[0],v=o=>o.u?.u===m&&m?o.u.v:null;
+  return L.sort((a,b)=>{const x=v(a),y=v(b);return x!=null&&y!=null?x-y:x!=null?-1:y!=null?1:a.c-b.c})};
+function find(name){const w=[...bag(name)],t=today(),hit=[],like=[];if(w.length)for(const k of cats)for(const o of k.o){if(o.b<t)continue;
+    if(o.V.size===w.length&&w.every(x=>o.V.has(x)))(o.a>t?like:hit).push(o);else if(w.every(x=>o.N.has(x)))like.push(o)}
+  /* Cene, ki zahtevajo več kosov ali kupon, so za navadnimi. */
+  const L=byPrice(hit),extra=o=>/\b([2-9]|\d\d)\b|kupon/i.test(o.x);return{hit:[...L.filter(o=>!extra(o)),...L.filter(extra)],like:byPrice(like)}}
+/* Izbere trgovine, ki pokrijejo največ stvari; pri enakem številu odloči cena. */
+function plan(){const F=items.filter(i=>!i.done).map(i=>({i,...find(i.name)})),H=F.filter(f=>f.hit.length),S=[...new Set(H.flatMap(f=>f.hit.map(o=>o.s)))];
+  let best=null;for(let m=1;m<1<<S.length;m++){const set=S.filter((_,j)=>m>>j&1);if(most&&set.length>most)continue;
+    let n=0,cost=0;for(const f of H){const k=f.hit.findIndex(o=>set.includes(o.s));if(k>=0){n++;cost+=k}}
+    if(!best||n>best.n||n===best.n&&(cost<best.cost||cost===best.cost&&set.length<best.set.length))best={set,n,cost}}
+  const got=H.map(f=>({i:f.i,o:f.hit.find(o=>best.set.includes(o.s))})).filter(x=>x.o);
+  return{got,like:F.filter(f=>!got.some(x=>x.i===f.i)&&(f.hit.length||f.like.length)).map(f=>({i:f.i,b:f.hit[0],n:f.hit.length+f.like.length})),none:F.filter(f=>!f.hit.length&&!f.like.length).map(f=>f.i)}}
+const terms=o=>[o.p,o.x,o.a>today()?'od '+day(o.a):'',o.b?'do '+day(o.b):''].filter(Boolean).join(', ');
+const priceEl=o=>{const e=el('span','pr');e.append(el('b',0,eur(o.c)));if(o.r)e.append(el('s',0,eur(o.r)));return e};
+const count=(n,a,b,c,d)=>{const m=n%100;return n+' '+(m===1?a:m===2?b:m===3||m===4?c:d)};
+function drawShop(){
+  const t=today(),active=cats.filter(k=>k.o.some(o=>o.b>=t)),P=active.length?plan():{got:[],like:[],none:[]},L=[];
+  for(const [id,n] of SHOPS){const g=P.got.filter(x=>x.o.s===id);if(g.length){L.push({k:'h-'+id,h:n});g.forEach(x=>L.push({k:x.i.id,...x}))}}
+  if(P.like.length){L.push({k:'h-like',h:'Druge možnosti'});P.like.forEach(x=>L.push({k:x.i.id+'-l',...x}))}
+  $('prow').replaceChildren(...L.map(x=>{const li=el('li');if(x.h){li.append(el('h3',0,x.h));return li}
+    const b=el('button'),d=el('span','tx');d.append(el('b',0,str(x.i.name)),el('small',0,x.o?x.o.n+(terms(x.o)?', '+terms(x.o):''):x.b?'Znižano v trgovini '+shop(x.b.s)[1]:count(x.n,'podobna ponudba','podobni ponudbi','podobne ponudbe','podobnih ponudb')));b.append(d);if(x.o||x.b)b.append(priceEl(x.o||x.b));b.onclick=()=>openPick(x.i.id);li.append(b);return li}));
+  $('pnone').hidden=!L.length||!P.none.length;$('pnone').textContent='Ni v katalogih: '+P.none.map(i=>str(i.name)).join(', ')+'.';
+  $('plan').hidden=!L.length;$('pgo').hidden=$('pmax').hidden=!P.got.length;$('noplan').hidden=!!L.length;$('ptitle').hidden=!L.length;
+  const [a,b]=!active.length?['Kje je ta teden ceneje?','Dodaj kataloge trgovin, v katerih kupujeta. Aplikacija iz njih prebere znižanja in jih primerja z vajinim seznamom.']:items.some(i=>!i.done)?['Na seznamu ni nič znižanega.','V shranjenih katalogih ni ponudb za stvari z vajinega seznama.']:['Seznam je prazen.','Ko nanj kaj dodata, tukaj vidita, kje je to znižano.'];
+  $('noplan').firstElementChild.textContent=a;$('noplan').lastElementChild.textContent=b;
+  [...$('pmax').children].forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===most));
+  $('srow').replaceChildren(...SHOPS.map(([id,n])=>{const li=el('li'),b=el('button'),d=el('span','tx'),K=active.filter(k=>k.s===id),c=K.reduce((s,k)=>s+k.o.filter(o=>o.b>=t).length,0),end=K.map(k=>k.to).sort().pop();
+    d.append(badge(el('span','st'),id),el('small',0,K.length?count(c,'znižanje','znižanji','znižanja','znižanj')+', velja do '+day(end):'Ni veljavnega kataloga'));b.append(d,el('span','link',K.length?'Uredi':'Dodaj'));b.setAttribute('aria-label',(K.length?'Uredi katalog ':'Dodaj katalog ')+n);b.onclick=()=>openCat(id);li.append(b);return li}))}
+[['1','V eni trgovini'],['2','V dveh'],['0','Kjer je najceneje']].forEach(([n,t])=>{const b=el('button',0,t);b.dataset.n=n;b.onclick=()=>{most=+n;try{localStorage.setItem('nn-most',n)}catch{}drawShop()};$('pmax').append(b)});
+const slim=o=>({n:o.n,c:o.c,x:o.x,b:o.b});
+/* Zapiše trgovine na seznam; razveljavitev vrne prejšnje. */
+const assign=(L,msg)=>{const old=L.map(([i])=>[i.id,{s:i.s??'',o:i.o??null}]),put=(id,d)=>save(id,()=>db.doc('items/'+id).update(d));
+  return Promise.all(L.map(([i,o])=>put(i.id,o?{s:o.s,o:slim(o)}:{s:usual(i.name),o:null}))).then(r=>r.every(Boolean)&&toast(msg,()=>old.forEach(x=>put(...x))))};
+$('pgo').onclick=()=>{const G=plan().got,rest=items.filter(i=>!i.done&&i.o&&!G.some(x=>x.i.id===i.id));setSort(true);go('list');scrollTo(0,0);assign([...G.map(x=>[x.i,x.o]),...rest.map(i=>[i,null])],'Seznam je razporejen po trgovinah.')};
+function openPick(id){const i=items.find(x=>x.id===id);if(!i)return;picking=id;const f=find(i.name),btn=o=>{const li=el('li'),b=el('button'),d=el('span','tx');d.append(badge(el('span','st'),o.s),el('b',0,o.n),el('small',0,terms(o)));b.append(d,priceEl(o));if(o.u&&!/^1 /.test(o.p))b.lastChild.append(el('small',0,eur(o.u.v)+'/'+o.u.u));b.onclick=()=>{$('odlg').close();const n=items.find(x=>x.id===picking);if(n)assign([[n,o]],str(n.name)+': '+shop(o.s)[1])};li.append(b);return li};
+  $('oname').textContent=str(i.name);const H=t=>{const li=el('li');li.append(el('h3',0,t));return li};
+  $('orow').replaceChildren(...f.hit.map(btn),...(f.like.length?[H('Podobno'),...f.like.slice(0,20).map(btn)]:[]));$('onone').hidden=!shopOf(i);$('odlg').showModal();$('odlg').scrollTop=0}
+$('onone').onclick=()=>{$('odlg').close();const i=items.find(x=>x.id===picking);if(i)save(i.id,()=>db.doc('items/'+i.id).update({s:'',o:null}))};
+const setSort=v=>{byShop=v;try{localStorage.setItem('nn-sort',v?'shop':'')}catch{}render()};
+[...$('sort').children].forEach(b=>b.onclick=()=>setSort(b.dataset.by==='shop'));
+try{byShop=localStorage.getItem('nn-sort')==='shop';most=+localStorage.getItem('nn-most')||0}catch{}
+
+/* Branje kataloga: strani PDF se narišejo na telefonu in posamično pošljejo umetni inteligenci. */
+const kmsg=(t,bad)=>{$('kst').textContent=t||'';$('kst').hidden=!t;$('kst').classList.toggle('err',!!bad)};
+function openCat(id){kshop=id;const s=shop(id);$('kname').textContent='Katalog: '+s[1];$('klink').href=s[3];$('klink').textContent='Odpri stran trgovine '+s[1];$('kfile').value='';readO=null;kmsg(AI?.key?'':'Umetna inteligenca ni vklopljena.',true);$('kscan').hidden=!AI?.key;$('kres').hidden=true;drawKat();$('kdlg').showModal();$('kdlg').scrollTop=0}
+function drawKat(){const K=cats.filter(k=>k.s===kshop&&k.o.some(o=>o.b>=today()));$('khave').replaceChildren(...K.map(k=>{const li=el('li'),b=el('button','link','Izbriši');li.append(el('span',0,`Od ${day(k.from)} do ${day(k.to)}, ${count(k.o.length,'izdelek','izdelka','izdelki','izdelkov')}`),b);
+  b.onclick=()=>{db&&fs.doc('homes/'+home+'/meta/'+k.id).get().then(d=>{const old=d.data();save(k.id,()=>db.doc('meta/'+k.id).delete()).then(ok=>{if(ok){li.remove();old&&toast('Katalog je izbrisan.',()=>save(k.id,()=>db.doc('meta/'+k.id).set(old)))}})}).catch(bad)};return li}))}
+const jpg=c=>{const d=c.toDataURL('image/jpeg',.82).split(',')[1];c.width=c.height=0;return d};
+const SIDE=1800,MAXP=80;
+async function sheets(files){const out=[];
+  for(const f of files)if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){
+    const L=await import('./lib/pdf.min.mjs');L.GlobalWorkerOptions.workerSrc=new URL('lib/pdf.worker.min.mjs',document.baseURI).href;
+    const doc=await L.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;
+    for(let n=1;n<=doc.numPages;n++){const pg=await doc.getPage(n),v=pg.getViewport({scale:1}),two=v.width>v.height*1.15?2:1;
+      /* Dvojno stran razdeli na pol, da ostane drobni tisk berljiv. */
+      for(let h=0;h<two;h++)out.push(async()=>{const w=v.width/two,k=SIDE/Math.max(w,v.height),c=el('canvas');c.width=Math.round(w*k);c.height=Math.round(v.height*k);
+        await pg.render({canvasContext:c.getContext('2d'),viewport:pg.getViewport({scale:k,offsetX:-h*w*k}),background:'#fff'}).promise;pg.cleanup();return jpg(c)})}}
+  else out.push(async()=>{const im=new Image(),u=URL.createObjectURL(f);try{im.src=u;await im.decode();const k=Math.min(1,SIDE/Math.max(im.naturalWidth,im.naturalHeight)),c=el('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);return jpg(c)}finally{URL.revokeObjectURL(u)}});
+  return out}
+$('kfile').onchange=async e=>{const files=[...e.target.files];e.target.value='';if(!files.length||job)return;if(!navigator.onLine)return kmsg('Za branje kataloga potrebuješ internet.',true);
+  const me=job={},stop=()=>job!==me,name=shop(kshop)[1];$('kdlg').dataset.busy=1;$('kscan').hidden=true;$('kres').hidden=true;kmsg('Odpiram katalog …');wake();let fatal=null,lost=0,done=0;
+  try{const f=await lib('ai.js','NakupAI'),S=await sheets(files);if(stop())return;if(S.length>MAXP)throw Error('toolong');
+    const R=[];let next=0,turn=Promise.resolve();const say=()=>stop()||kmsg(`Prebranih ${done} od ${S.length} strani. Pusti aplikacijo odprto.`);say();
+    await Promise.all(Array.from({length:4},async()=>{while(next<S.length&&!fatal&&!stop()){const n=next++;
+      try{const img=await(turn=turn.catch(()=>{}).then(S[n]));for(let i=0;;i++)try{if(stop())return;R[n]=await f.page(cfg,AI,name,today(),img);break}catch(x){console.error(x);const m=str(x?.message);
+          if(/app.?check|recaptcha|401|403|402|billing|credit/i.test(m)){fatal=x;return}if(i){lost++;break}await new Promise(r=>setTimeout(r,/429|quota|exhausted/i.test(m)?8000:1500))}}
+      catch(x){console.error(x);lost++}
+      done++;say()}}));
+    if(stop())return;if(fatal)throw fatal;
+    const seen=new Set(),O=R.flatMap(r=>Array.isArray(r?.o)?r.o:[]).map(cleanO).filter(o=>{if(!o)return false;const k=key(o.n)+o.p+o.c;return!seen.has(k)&&seen.add(k)}).slice(0,900);
+    if(!O.length)throw Error(lost?'pages':'none');
+    const D=R.filter(r=>r&&iso(r.a)&&iso(r.b)&&r.a<=r.b),c={};D.forEach(r=>c[r.a+r.b]=(c[r.a+r.b]||0)+1);const top=Object.keys(c).sort((a,b)=>c[b]-c[a])[0];
+    readO=O;$('kfrom').value=top?top.slice(0,10):today();$('kto').value=top?top.slice(10):'';$('kres').hidden=false;
+    kmsg(`Najdeno: ${count(O.length,'izdelek','izdelka','izdelki','izdelkov')}.`+(lost?` Neprebrane strani: ${lost}.`:'')+(top?' Preveri datuma in shrani.':' Datuma nisem našel, vpiši ga in shrani.'));$('ksave').scrollIntoView({block:'nearest'})}
+  catch(x){if(stop())return;console.error(x);const m=str(x?.message);$('kscan').hidden=false;kmsg(m==='toolong'?`Naenkrat lahko prebereš največ ${MAXP} strani.`:m==='none'?'V tej datoteki ni bilo mogoče najti izdelkov s ceno.':m==='pages'?'Strani ni bilo mogoče prebrati. Preveri internet in poskusi znova.':/429|402|quota|exhausted|billing|credit/i.test(m)?'Umetna inteligenca je dosegla omejitev porabe. Poskusi pozneje.':/app.?check|recaptcha|401|403/i.test(m)?'Umetna inteligenca je zavrnila dostop. Preveri AI Logic in App Check v Firebase.':/password/i.test(m)?'PDF je zaklenjen z geslom.':'Kataloga ni bilo mogoče odpreti. Izberi PDF ali posnetke zaslona.',true)}
+  finally{if(!stop()){job=null;delete $('kdlg').dataset.busy}if(!shown){lock?.release().catch(()=>{});lock=null}}};
+$('kdlg').addEventListener('close',()=>{job=null;readO=null;delete $('kdlg').dataset.busy});
+$('kf').onsubmit=async e=>{e.preventDefault();if(!readO)return;const from=$('kfrom').value,to=$('kto').value;if(!iso(from)||!iso(to)||to<from)return kmsg('Končni datum mora biti za začetnim.',true);if(to<today())return kmsg('Ta katalog je že potekel.',true);
+  const id='offers-'+kshop+'-'+uid(),s=kshop,o=readO,old=cats.filter(k=>k.to<today()||k.s===s&&k.from===from&&k.to===to);
+  if(await save(id,()=>db.doc('meta/'+id).set({s,from,to,o,at:Date.now()}))){old.forEach(k=>save(k.id,()=>db.doc('meta/'+k.id).delete()));$('kdlg').close();toast(`${shop(s)[1]}: ${count(o.length,'izdelek','izdelka','izdelki','izdelkov')} iz kataloga.`)}};
 
 /* ---- sinhronizacija: Firestore, ki hrani tudi kopijo za delo brez povezave ---- */
 const AB='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -319,7 +433,7 @@ async function connect(code){
     if(sn.metadata.fromCache&&sn.empty&&!live[n])return;
     live[n]=true;set(sn.docs.map(d=>({...d.data(),id:d.id})));render()},dead);
   sub('items',v=>store.set('items',items=v));sub('cards',v=>store.set('cards',cards=v));sub('history',v=>hist=new Map(v.map(h=>[h.id,h])));
-  sub('meta',v=>{own=v.filter(r=>r.id.startsWith('recipe-'));drawRecs()});
+  sub('meta',v=>{setCats(v.filter(r=>r.id.startsWith('offers-')));own=v.filter(r=>r.id.startsWith('recipe-'));drawRecs()});
 }
 
 /* ---- povezovanje telefonov ---- */
@@ -350,7 +464,7 @@ let sure=0;$('leave').onclick=()=>{if(Date.now()-sure>4000){sure=Date.now();$('l
 let ask=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;$('install').hidden=false});
 $('install').onclick=async()=>{await ask?.prompt();ask=null;$('install').hidden=true};
 
-{const t=ls.get('nn-tab');go(['cards','rec'].includes(t)?t:'list')}
+{const t=ls.get('nn-tab');go(['cards','rec','shop'].includes(t)?t:'list')}
 drawRecs();
 /* Nova različica se prikaže takoj, razen če kdo ravno kaj piše. */
 if('serviceWorker'in navigator&&navigator.serviceWorker.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!document.querySelector('dialog[open]')&&!$('new').value)location.reload()});
