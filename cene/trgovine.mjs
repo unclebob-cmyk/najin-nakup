@@ -4,7 +4,7 @@ const UA={'user-agent':'NajinNakup/1.0 (osebni nakupovalni seznam)','accept-lang
 const get=async u=>{const r=await fetch(u,{headers:UA,signal:AbortSignal.timeout(25000)});if(!r.ok)throw Object.assign(Error('HTTP '+r.status),{status:r.status});return r};
 const r2=n=>Math.round(n*100)/100;
 /* Ceno na enoto računamo sami iz pakiranja; podatek trgovine je le rezerva. */
-const unitOf=(p,c)=>{const m=p.match(/^(?:(\d+)\s*[x×]\s*)?(\d+(?:[.,]\d+)?)\s*(kg|dag|g|l|dl|cl|ml|kos)/);if(!m)return null;const[u,k]={kg:['kg',1],dag:['kg',.01],g:['kg',.001],l:['l',1],dl:['l',.1],cl:['l',.01],ml:['l',.001],kos:['kos',1]}[m[3]],q=(+m[1]||1)*+m[2].replace(',','.')*k;return q>0?{u,v:c/q}:null};
+export const unitOf=(p,c)=>{const m=p.match(/^(?:(\d+)\s*[x×]\s*)?(\d+(?:[.,]\d+)?)\s*(kg|dag|g|l|dl|cl|ml|kos)/);if(!m)return null;const[u,k]={kg:['kg',1],dag:['kg',.01],g:['kg',.001],l:['l',1],dl:['l',.1],cl:['l',.01],ml:['l',.001],kos:['kos',1]}[m[3]],q=(+m[1]||1)*+m[2].replace(',','.')*k;return q>0?{u,v:c/q}:null};
 const BASE={kg:['kg',1],g:['kg',.001],l:['l',1],ml:['l',.001],kos:['kos',1],kom:['kos',1]};
 const packOf=n=>{const m=n.match(/(\d+\s*[x×]\s*)?\d+(?:[.,]\d+)?\s*(?:kg|dag|g|ml|cl|dl|l)\b/gi)||n.match(/\b\d+\s*\/\s*1\b|\b\d+\s*kos\w*/gi);return m?m.at(-1).replace(/(\d+)\s*\/\s*1\b/,'$1 kos').replace(/(\d)([a-z])/i,'$1 $2').toLowerCase():''};
 
@@ -70,4 +70,4 @@ export function match(name,L){
   const fresh=SVEZE.test(norm(name))&&words(name).length<3,hit=S.filter(x=>fresh?ODDELEK_SVEZE.test(norm(x.o.cat)):x.t===3&&near(x.o.cat)||x.t===2&&x.o.cat===top),like=S.filter(x=>!hit.includes(x));
   return{h:order(hit.map(x=>x.o)),l:like.sort((a,b)=>b.t-a.t||a.i-b.i).map(x=>x.o)}}
 /* Po ceni na enoto; paketi po več kosov so za posameznimi. */
-function order(L){const c={};L.forEach(o=>o.u&&(c[o.u.u]=(c[o.u.u]||0)+1));const m=Object.keys(c).sort((a,b)=>c[b]-c[a])[0],v=o=>o.u?.u===m&&m?o.u.v:1e6+o.c,pack=o=>o.z;L.forEach(o=>{const q=o.u&&o.u.u!=='kos'?o.c/o.u.v:0;o.z=/\d\s*[x×]/i.test(o.p)||q>5.01?1:0});return L.sort((a,b)=>pack(a)-pack(b)||v(a)-v(b))}
+export function order(L){const c={};L.forEach(o=>o.u&&(c[o.u.u]=(c[o.u.u]||0)+1));const m=Object.keys(c).sort((a,b)=>c[b]-c[a])[0],v=o=>o.u?.u===m&&m?o.u.v:1e6+o.c,pack=o=>o.z;L.forEach(o=>{const q=o.u&&o.u.u!=='kos'?o.c/o.u.v:0;o.z=/\d\s*[x×]/i.test(o.p)||q>5.01?1:0});return L.sort((a,b)=>pack(a)-pack(b)||v(a)-v(b))}
