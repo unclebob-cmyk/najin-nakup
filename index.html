@@ -35,10 +35,18 @@
     <div id="cards"></div>
     <div class="empty" id="nocards" hidden><h2>Denarnica je še prazna.</h2><p>Skeniraj črtno kodo na kartici ali izberi posnetek zaslona. Kartico bosta videla oba.</p><button class="main" id="firstcard">Dodaj prvo kartico</button></div>
   </section>
+  <section class="rec" aria-label="Recepti">
+    <div class="hd"><h2 class="t">Recepti</h2><button class="link" id="newrec">Dodaj svojega</button></div>
+    <input id="rq" type="search" aria-label="Kaj bi kuhala?" placeholder="Kaj bi kuhala? Npr. nekaj s piščancem" autocomplete="off" enterkeyhint="search" maxlength="80">
+    <div class="tags" id="rtags"></div>
+    <ul id="recs"></ul>
+    <div class="empty" id="norec" hidden><h2>Tega recepta še ni v zbirki.</h2><p>Poišči ga na spletu, prekopiraj sestavine sem in aplikacija bo iz njih naredila seznam.</p><div class="act"><a class="main" id="rweb" target="_blank" rel="noopener">Poišči na spletu</a><button class="plain" id="radd">Dodaj recept</button></div></div>
+  </section>
 </main>
 <nav aria-label="Pogled">
   <button data-go="list" aria-pressed="true"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 3-4M3 17l2 2 3-4M12 6h9M12 17h9"/></svg>Seznam</button>
   <button data-go="cards" aria-pressed="false"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M7 9v6M11 9v6M14 9v6M17.5 9v6"/></svg>Kartice</button>
+  <button data-go="rec" aria-pressed="false"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM1 10h22M9 3v3M15 3v3"/></svg>Recepti</button>
 </nav>
 
 <dialog id="edit" class="sheet"><form class="f" id="ef">
@@ -68,6 +76,23 @@
   <div id="code"><div id="bars"></div><div id="num"></div></div>
   <div id="sfoot"><button id="scopy">Kopiraj številko</button><button id="sedit">Uredi</button></div>
 </dialog>
+<dialog id="rdlg" class="sheet" aria-labelledby="rname"><div class="f">
+  <div class="hd"><div><h2 id="rname"></h2><p id="rmeta"></p></div><button class="x" data-close aria-label="Zapri"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="m4 4 14 14M18 4 4 18"/></svg></button></div>
+  <div class="serv"><b>Za koliko oseb</b><button id="rminus" aria-label="Manj oseb">−</button><output id="rp"></output><button id="rplus" aria-label="Več oseb">+</button></div>
+  <ul id="ring"></ul>
+  <ol id="rsteps"></ol>
+  <a class="link" id="rlink" target="_blank" rel="noopener" hidden>Odpri izvirni recept</a>
+  <button class="link" id="redit" hidden>Uredi recept</button>
+  <div class="stick"><button class="main" id="rgo"></button></div>
+</div></dialog>
+<dialog id="redlg" class="sheet"><form class="f" id="rf">
+  <h2 id="rtitle">Nov recept</h2>
+  <div class="two w"><label class="l">Ime jedi<input id="rn" required maxlength="80" autocomplete="off"></label><label class="l">Oseb<input id="rpp" type="number" inputmode="numeric" min="1" max="30" required></label></div>
+  <label class="l">Sestavine, vsaka v svoji vrstici<textarea id="ri" rows="7" required maxlength="4000" placeholder="500 g mleto meso&#10;2 čebula&#10;sol"></textarea></label>
+  <label class="l">Postopek<textarea id="rd" rows="5" maxlength="8000"></textarea></label>
+  <label class="l">Povezava<input id="ru" type="url" maxlength="500" placeholder="https://" autocomplete="off"></label>
+  <div class="act"><button class="main">Shrani</button><button type="button" class="plain" id="rdel">Izbriši</button><button type="button" class="plain" data-close>Prekliči</button></div>
+</form></dialog>
 <div id="toast" popover="manual" role="status"><span></span><button hidden>Razveljavi</button></div>
 
 <dialog id="cam" aria-label="Skeniranje kode"><p>Kodo postavi v okvir</p><video playsinline muted></video><i></i><button class="main" data-close>Prekliči</button></dialog>
@@ -92,6 +117,7 @@
 <script src="lib/firebase-auth-compat.js"></script>
 <script src="lib/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
+<script src="recipes.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

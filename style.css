@@ -57,10 +57,10 @@ main{display:grid;gap:40px;padding-block:20px 130px}
 .main{background:var(--sun);color:var(--sunink);border-radius:12px;padding:0 20px;font-weight:600;min-height:48px}
 .plain{background:var(--field);border-radius:12px;padding:0 18px;font-weight:600;min-height:48px}
 
-nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
-nav button{display:flex;gap:10px;align-items:center;justify-content:center;height:62px;font-weight:600;color:var(--soft)}
+nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
+nav button{display:flex;flex-direction:column;gap:1px;font-size:14px;align-items:center;justify-content:center;height:62px;font-weight:600;color:var(--soft)}
 nav button[aria-pressed=true]{color:var(--redink);box-shadow:inset 0 4px var(--redink)}
-@media(max-width:799px){body[data-tab=list] .side,body[data-tab=cards] .list,body[data-tab=cards] #add,body[data-tab=cards] #sug{display:none}}
+@media(max-width:799px){body:not([data-tab=list]) :is(.list,#add,#sug),body:not([data-tab=cards]) .side,body:not([data-tab=rec]) .rec{display:none}}
 @media(min-width:800px){nav{display:none}main{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:56px;padding-bottom:80px}#sug{flex-wrap:wrap}}
 
 dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(480px,100%);max-width:100%;border-radius:22px;max-height:92%}
@@ -118,3 +118,20 @@ label.l{display:grid;gap:5px;font-weight:600;font-size:15px}
 #cam p{position:absolute;inset:calc(28px + env(safe-area-inset-top,0px)) 20px auto;text-align:center;font-weight:600;margin:0;z-index:1}
 #cam button{position:absolute;inset:auto 0 calc(32px + env(safe-area-inset-bottom,0px));margin:auto;width:160px;z-index:1}
 .f p{margin:0}
+
+@media(min-width:800px){main{align-content:start}.list{grid-row:1/span 2}}
+textarea{font:inherit;color:inherit;width:100%;border:1px solid var(--line);border-radius:12px;background:var(--field);padding:12px 14px;resize:vertical}
+.rec h2.t{font-size:24px}.tags{display:flex;gap:8px;overflow-x:auto;margin:12px -16px 4px;padding:3px 16px;scrollbar-width:none}
+.tags button{flex:none;border-radius:22px;padding:0 16px;font-weight:600;background:var(--field)}.tags [aria-pressed=true]{background:var(--red);color:#fff}
+#recs,#ring{list-style:none;margin:0;padding:0}
+#recs button{width:100%;min-height:64px;text-align:start;border-bottom:1px solid var(--line);padding:10px 0;display:block}
+#recs b{display:block;font:700 19px/1.2 Gabarito,Figtree,sans-serif}#recs span{font-size:15px;color:var(--soft)}
+a.main{display:grid;place-items:center;text-decoration:none}
+.x{flex:none;width:44px;display:grid;place-items:center}#rdlg .hd{margin:0;align-items:start}#rmeta{color:var(--soft)}
+.serv{display:flex;align-items:center;gap:6px}.serv b{flex:1}.serv button{width:48px;font-size:26px;line-height:1;background:var(--field);border-radius:12px}.serv output{width:40px;text-align:center;font-weight:600;font-size:20px}
+#ring label{display:flex;gap:12px;align-items:center;min-height:48px;border-bottom:1px solid var(--line);cursor:pointer}
+#ring input{flex:none;width:24px;height:24px;accent-color:var(--redink);padding:0}#ring span{flex:1;overflow-wrap:anywhere}#ring em{font-style:normal;font-weight:600;font-size:15px}
+#rsteps{margin:0;padding-left:1.4em;display:grid;gap:10px}#rsteps::marker,#rsteps li::marker{font-weight:600;color:var(--redink)}
+#rdlg .link{justify-self:start;padding:0;display:inline-flex;align-items:center}
+.stick{position:sticky;bottom:0;background:var(--bg);padding:10px 0 calc(16px + env(safe-area-inset-bottom,0px));margin-bottom:calc(-22px - env(safe-area-inset-bottom,0px))}.stick .main{width:100%;min-height:54px}
+.two.w{grid-template-columns:minmax(0,1fr) 90px}

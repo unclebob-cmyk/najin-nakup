@@ -6,13 +6,13 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 
 /* Oddelki v vrstnem redu hoje po trgovini; zmaga najdaljša ključna beseda. */
 const CATS=[
-['sad','Sadje in zelenjava','jabolk,banan,hrusk,limon,pomaranc,mandarin,grozdj,jagod,borovnic,malin,avokad,kivi,ananas,mang,lubenic,melon,breskv,marelic,sliv,cesnj,solat,rukol,spinac,paradiznik,kumar,paprik,cebul,cesen,cesn,krompir,koren,bucke,buck,bucn,brokol,cvetac,zelj,ohrovt,gob,sampinjon,por,fizol strocji,peters,bazilik,ingver,redkv,pes,jajcev,sadj,zelenjav,radic,motovilec,zelen,cili'],
-['kruh','Kruh in pecivo','kruh,zemlj,strucn,struck,bombet,rogljic,toast,tortilj,burek,pecivo,krof,baget,prepecen,kajzeric'],
-['mle','Mlečno in jajca','mlek,jogurt,sir,skut,maslo,masla,smetan,jajc,jajca,mozzarel,mocarel,parmezan,kefir,mascarpon,feta,fete,puding,margarin,namaz sirni,ricot'],
-['meso','Meso in ribe','meso,mesa,piscan,piscanc,govedin,svinjin,mleto,sunk,salam,prsut,slanin,hrenovk,klobas,cevapcic,burger,puran,rib,losos,tun svez,lignj,kozic,pasteta,zrezk'],
-['shr','Shramba','testenin,makaron,spaget,riz,mok,sladkor,sol,olje,olja,kis,konzerv,tun,fizol,cicerik,lec,koruz,paradiznikova,pelat,passat,omak,kecap,majonez,gorcic,med,marmelad,kosmic,ovsen,musli,kvas,pecilni,zacimb,poper,juh,jusn,pesto,nutell,kakav,polent,kuskus,kvinoj,oliv,pasta'],
+['sad','Sadje in zelenjava','jabolk,banan,hrusk,limon,pomaranc,mandarin,grozdj,jagod,borovnic,malin,avokad,kivi,ananas,mang,lubenic,melon,breskv,marelic,sliv,cesnj,solat,rukol,spinac,paradiznik,kumar,paprik,cebul,cesen,cesn,krompir,koren,bucke,buck,bucn,brokol,cvetac,zelj,ohrovt,gob,sampinjon,por,fizol strocji,peters,bazilik,ingver,redkv,jajcev,pesa,strocji fizol,buca,sadj,zelenjav,radic,motovilec,zelen,cili'],
+['kruh','Kruh in pecivo','kruh,zemlj,strucn,struck,bombet,rogljic,toast,tortilj,burek,pecivo,krof,baget,lepinj,prepecen,kajzeric'],
+['mle','Mlečno in jajca','mlek,jogurt,sir,skut,maslo,masla,smetan,jajc,jajca,mozzarel,mocarel,parmezan,kefir,mascarpon,feta,fete,puding,margarin,namaz sirni,ricot,sir za,gorgonzol,kajmak,vlecen,listnat,listi'],
+['meso','Meso in ribe','meso,mesa,piscan,piscanc,govedin,svinjin,mleto,sunk,salam,prsut,slanin,hrenovk,klobas,cevapcic,burger,puran,rib,losos,tun svez,lignj,kozic,pasteta,zrezk,skamp,pancet,svinjsk,govej,goveje kosti,file,rebra'],
+['shr','Shramba','testenin,makaron,spaget,riz,mok,sladkor,sol,olje,olja,kis,konzerv,tun,fizol,cicerik,lec,koruz,paradiznikova,pelat,passat,omak,kecap,majonez,gorcic,med,marmelad,kosmic,ovsen,musli,kvas,pecilni,zacimb,poper,juh,jusn,pesto,nutell,kakav,polent,kuskus,kvinoj,oliv,pasta,kokosovo mleko,zelenjavna jusna,zeleni pesto,kokos,curry,mleta paprik,mleta kumin,cili v,kumin,lovor,origan,cimet,muskat,drobtin,njoki,kasa,jesprenj,pasirani paradiznik,ajvar,cemaz,rozin,cezan,soj,gorcic,rezanc,listi za lazanj,kisle kumaric,buc sem,bucna semen,bucno olj,sladkor,moka,koren peters,vanil'],
 ['prig','Sladko in slano','cokolad,piskot,bonbon,cips,keks,oresk,oreh,mandlj,kikirik,kokic,smoki,grisin,krekerj,napolitank,zvecil,prest'],
-['pij','Pijača','vod,sok,pivo,piva,vino,vina,kav,caj,cola,kokt,radensk,sirup,mineraln,ledeni caj,tonik,gin,energijsk'],
+['pij','Pijača','vod,sok,pivo,piva,vino,vina,kav,caj,cola,kokt,radensk,sirup,mineraln,mineralna voda,ledeni caj,tonik,gin,energijsk'],
 ['zam','Zamrznjeno','zamrznj,sladoled,pic,pizz,pomfri,led'],
 ['dom','Dom in čiščenje','toaletn,papir,brisack,papirnat,prask,detergent,mehcalec,cistil,vreck,vrec,smeti,folij,gobic,tablet,baterij,zarnic,svec,serviet,peki papir,alufolij,domestos'],
 ['nega','Osebna nega','sampon,mil,gel za,zobna pasta,zobn,scetk,dezodorant,krem,vlozk,tampon,britv,robck,robc,balzam,vat,palck,obliz,lekadol,vitamin,plenic'],
@@ -178,6 +178,78 @@ $('show').addEventListener('close',()=>{shown=null;lock?.release().catch(()=>{})
 const go=t=>{document.body.dataset.tab=t;document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.go===t))};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{go(b.dataset.go);try{localStorage.setItem('nn-tab',b.dataset.go)}catch{}scrollTo(0,0)});
 
+/* ---- recepti ---- */
+/* Oblike enot: 1, 2, 3-4, 5+; pri ulomkih se rabi rodilnik ednine. */
+const UF=Object.fromEntries(['žlica,žlici,žlice,žlic','žlička,žlički,žličke,žličk','strok,stroka,stroki,strokov','ščepec,ščepca,ščepci,ščepcev','pločevinka,pločevinki,pločevinke,pločevink','konzerva,konzervi,konzerve,konzerv','vrečka,vrečki,vrečke,vrečk','kozarec,kozarca,kozarci,kozarcev','lonček,lončka,lončki,lončkov','šopek,šopka,šopki,šopkov','zavitek,zavitka,zavitki,zavitkov','rezina,rezini,rezine,rezin','skodelica,skodelici,skodelice,skodelic'].map(s=>s.split(',')).map(f=>[f[0],f]));
+const UM={g:['g',1],dag:['g',10],dkg:['g',10],kg:['g',1000],ml:['ml',1],cl:['ml',10],dl:['ml',100],l:['ml',1000]};
+const UA={zl:'žlica',zlk:'žlička',cz:'žlička',kom:'',kos:'',kosa:'',kosi:'',kosov:'',x:'',strokov:'strok'};
+for(const [u,f] of Object.entries(UF))for(const x of f)UA[norm(x)]=u;
+const FR={'½':.5,'¼':.25,'¾':.75,pol:.5};
+function ing(line){
+  let s=line.replace(/^[\s•·*–-]+/,'').replace(/\s+/g,' ').trim(),basic=s.includes('~'),n=null,u='';s=s.replace('~','');
+  let m=s.match(/^(?:pribl\.|ca\.?|približno)\s+(.*)$/i);if(m)s=m[1];
+  if(m=s.match(/^(\d+)\s+(\d+)\/(\d+)\s*(.*)$/)){n=+m[1]+m[2]/m[3];s=m[4]}
+  else if(m=s.match(/^(\d+)\/(\d+)\s*(.*)$/)){n=m[1]/m[2];s=m[3]}
+  else if(m=s.match(/^(\d*)\s?([½¼¾])\s*(.*)$/)){n=(+m[1]||0)+FR[m[2]];s=m[3]}
+  else if(m=s.match(/^pol\s+(.*)$/i)){n=.5;s=m[1]}
+  else if(m=s.match(/^(?:\d+(?:[.,]\d+)?\s?[-–]\s?)?(\d+(?:[.,]\d+)?)\s*(.*)$/)){n=+m[1].replace(',','.');s=m[2]}
+  if(m=s.match(/^([^\s\d]+?)\.?(?:\s+(.*))?$/)){const k=norm(m[1]);
+    if(n!=null&&UM[k]&&m[2]){n*=UM[k][1];u=UM[k][0];s=m[2]}
+    else if(k in UA&&m[2]&&(n!=null||UA[k])){n??=1;u=UA[k];s=m[2]}}
+  if(!Number.isFinite(n))n=null;s=s.trim();return{n,u,name:s&&s[0].toUpperCase()+s.slice(1,80),basic}}
+const num=n=>String(Math.round(n*100)/100).replace('.',',');
+/* shop: v trgovini kupiš cele kose, kozarce in pločevinke. */
+function amt(n,u,shop){if(n==null)return'';
+  if(u==='g'||u==='ml'){n=n>=20?Math.round(n/5)*5:Math.max(1,Math.round(n));return n>=1000?num(n/1000)+(u==='g'?' kg':' l'):num(n)+' '+u}
+  n=shop&&!/^žli/.test(u)?Math.ceil(n-.01):Math.max(.5,Math.ceil(n*2-.01)/2);if(!u)return num(n);
+  const f=UF[u],k=n%100;return num(n)+' '+(n%1?f[f[0].endsWith('a')?2:1]:k===1?f[0]:k===2?f[1]:k===3||k===4?f[2]:f[3])}
+/* Sešteje količini; če enoti nista združljivi, obe zapiše eno ob drugo. */
+const plus=(a,b)=>{if(!a||!b)return a||b;const out=[];let hit=false;const y=ing(b+' q');
+  for(const p of a.split(' + ')){const x=ing(p+' q');if(!hit&&x.n!=null&&y.n!=null&&x.u===y.u&&x.name===y.name){hit=true;out.push(amt(x.n+y.n,x.u))}else out.push(p)}
+  if(!hit)out.push(b);return out.join(' + ').slice(0,60)};
+
+let own=[],tag='',cur=null,people=4,off=new Map(),recEd=null;
+const TAGS=[['','Vsi'],['moji','Najini'],['hitro','Do pol ure'],['meso','Z mesom'],['brez','Brez mesa'],['juha','Juhe in enolončnice'],['test','Testenine'],['sladko','Sladko']];
+const lines=v=>Array.isArray(v)?v.map(str):[],all=()=>[...own.map(r=>({id:r.id,own:true,t:str(r.t),k:'',g:'moji',p:+r.p||4,s:lines(r.s),d:lines(r.d),url:str(r.url)})).sort((a,b)=>a.t.localeCompare(b.t,'sl')),...(window.RECIPES||[])];
+const STOP=new Set('nekaj kaj bi rad rada kuhal kuhala skuhal skuhala skuhati jedel jedla danes jutri recept recepta recepte kosilo vecerjo vecerja za ali in pa se mi me na po iz od brez dobrega dobro hitrega hitro sladkega lahkega zelim hocem prosim'.split(' '));
+const stem=w=>{w=w.replace('piscanec','piscanc');return w.length>4?w.replace(/(ami|emi|ega|emu|em|om|imi|im|jo|ih|a|e|i|o|u)$/,''):w.length>3?w.replace(/[aeiou]$/,''):w};
+const words=s=>norm(s).split(/[^a-z0-9]+/).filter(Boolean);
+function search(q){const T=words(q).filter(w=>w.length>1&&!STOP.has(w)).map(stem).filter(w=>w.length>1);if(!T.length)return all();
+  const hit=(s,t)=>words(s).some(w=>w.replace('piscanec','piscanc').startsWith(t));
+  const S=all().map(r=>{let n=0,c=0;for(const t of T){const v=hit(r.t,t)?5:hit(r.k||'',t)?3:r.s.some(x=>!x.includes('~')&&hit(x,t))?2:0;if(v)c++;n+=v}return{r,n,c}}).filter(x=>x.c);
+  const top=Math.max(0,...S.map(x=>x.c));return S.filter(x=>x.c===top).sort((a,b)=>b.n-a.n).map(x=>x.r)}
+function drawRecs(){const q=$('rq').value.trim(),L=search(q).filter(r=>!tag||r.g.split(' ').includes(tag));
+  sync($('recs'),L.map(r=>({k:r.id,r})),x=>{const li=el('li'),b=el('button');b.append(el('b'),el('span'));b.onclick=()=>openRec(x.k);li.append(b);return li},
+    (li,{r})=>{const[b,s]=li.firstChild.children;b.textContent=r.t;s.textContent=(r.own?'Najin recept':r.m+' min')+', za '+r.p+(r.p===1?' osebo':r.p===2?' osebi':r.p<5?' osebe':' oseb')});
+  $('norec').hidden=L.length>0;$('norec').querySelector('h2').textContent=q?'Tega recepta še ni v zbirki.':'Tukaj še ni receptov.';$('rweb').hidden=!q;$('rweb').href='https://www.google.com/search?q='+encodeURIComponent('recept '+q)}
+$('rq').oninput=drawRecs;$('rq').onkeydown=e=>e.key==='Enter'&&e.target.blur();
+$('rtags').append(...TAGS.map(([v,t])=>{const b=el('button',0,t);b.setAttribute('aria-pressed',v===tag);b.onclick=()=>{tag=v;[...$('rtags').children].forEach(x=>x.setAttribute('aria-pressed',x===b));drawRecs()};return b}));
+
+const parts=()=>cur.s.map(ing).filter(x=>x.name).map(x=>({...x,q:amt(x.n==null?null:x.n*people/cur.p,x.u),b:amt(x.n==null?null:x.n*people/cur.p,x.u,true)}));
+const chosen=()=>parts().filter((x,i)=>off.get(i)??!x.basic);
+const things=n=>{const m=n%100;return n+(m===1?' stvar':m===2?' stvari':m===3||m===4?' stvari':' stvari')};
+function drawRec(){$('rp').textContent=people;$('rminus').disabled=people<2;
+  $('ring').replaceChildren(...parts().map((x,i)=>{const li=el('li'),l=el('label'),c=el('input');c.type='checkbox';c.id='ri'+i;c.checked=off.get(i)??!x.basic;c.onchange=()=>{off.set(i,c.checked);cta()};l.append(c,el('span',0,x.name),el('em',0,x.q));li.append(l);return li}));cta()}
+const cta=()=>{const n=chosen().length;$('rgo').disabled=!n;$('rgo').textContent=n?'Dodaj '+things(n)+' na seznam':'Označi, kaj potrebujeta'};
+function openRec(id){cur=all().find(r=>r.id===id);if(!cur)return;people=cur.p;off=new Map();$('rname').textContent=cur.t;$('rmeta').textContent=cur.own?'Najin recept':cur.m+' minut. Označi, česar doma nimata.';
+  $('rsteps').replaceChildren(...cur.d.map(t=>el('li',0,t)));const ok=/^https:\/\//.test(cur.url||'');$('rlink').hidden=!ok;if(ok)$('rlink').href=cur.url;$('redit').hidden=!cur.own;drawRec();$('rdlg').showModal();$('rdlg').scrollTop=0}
+$('rminus').onclick=()=>{if(people>1){people--;drawRec()}};$('rplus').onclick=()=>{if(people<30){people++;drawRec()}};
+$('rgo').onclick=()=>{
+  /* Iste sestavine se združijo s tistimi, ki so že na seznamu. */
+  const M=new Map();for(const x of chosen()){const k=key(x.name),h=M.get(k);if(h)h.qty=plus(h.qty,x.b);else M.set(k,{name:x.name,qty:x.b})}
+  const undo=[];let n=0;const jobs=[...M].map(([k,x])=>{const had=items.find(i=>key(i.name)===k);
+    if(had){const old=strip(had),qty=had.done?x.qty:plus(str(had.qty),x.qty);undo.push([had.id,()=>db.doc('items/'+had.id).set(old)]);return[had.id,()=>db.doc('items/'+had.id).update({qty,done:false,...(had.done?{at:Date.now()}:{})})]}
+    const id=uid(),d={name:x.name,qty:x.qty,cat:guess(x.name),done:false,at:Date.now()+n++};undo.push([id,()=>db.doc('items/'+id).delete()]);return[id,()=>db.doc('items/'+id).set(d)]});
+  $('rdlg').close();Promise.all(jobs.map(j=>save(...j))).then(r=>r.every(Boolean)&&toast(cur.t+': '+things(jobs.length)+' na seznamu.',()=>undo.forEach(j=>save(...j))))};
+
+/* Najini recepti so v zbirki "meta", ki jo pravila v Firebase že dovolijo. */
+function openRed(r,name){recEd=r?.id||null;$('rtitle').textContent=r?'Uredi recept':'Nov recept';$('rn').value=r?.t||name||'';$('rpp').value=r?.p||4;$('ri').value=(r?.s||[]).join('\n');$('rd').value=(r?.d||[]).join('\n');$('ru').value=r?.url||'';$('rdel').hidden=!r;$('redlg').showModal()}
+$('newrec').onclick=()=>openRed();$('radd').onclick=()=>openRed(null,$('rq').value.trim());$('redit').onclick=()=>{$('rdlg').close();openRed(cur)};
+const split=v=>v.split('\n').map(s=>s.trim()).filter(Boolean);
+$('rf').onsubmit=async e=>{e.preventDefault();const s=split($('ri').value),n=$('rn').value.trim(),t=n&&n[0].toUpperCase()+n.slice(1);if(!t||!s.length)return;const id=recEd||'recipe-'+uid(),r={t,p:Math.min(30,Math.max(1,Math.round(+$('rpp').value)||4)),s,d:split($('rd').value).map(x=>x.replace(/^\d+[.)]\s+/,'')),url:$('ru').value.trim(),at:Date.now()};
+  if(await save(id,()=>db.doc('meta/'+id).set(r))){own=[...own.filter(x=>x.id!==id),{...r,id}];$('redlg').close();$('rq').value='';drawRecs();openRec(id)}};
+$('rdel').onclick=()=>{const r=own.find(x=>x.id===recEd);$('redlg').close();if(r)save(r.id,()=>db.doc('meta/'+r.id).delete()).then(ok=>ok&&toast('Recept je izbrisan.',()=>save(r.id,()=>db.doc('meta/'+r.id).set(strip(r)))))};
+
 /* ---- sinhronizacija: Firestore, ki hrani tudi kopijo za delo brez povezave ---- */
 const AB='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',cfg=window.FIREBASE_CONFIG;
 const newCode=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>AB[b%32]).join('');
@@ -209,6 +281,7 @@ async function connect(code){
     if(sn.metadata.fromCache&&sn.empty&&!live[n])return;
     live[n]=true;set(sn.docs.map(d=>({...d.data(),id:d.id})));render()},dead);
   sub('items',v=>store.set('items',items=v));sub('cards',v=>store.set('cards',cards=v));sub('history',v=>hist=new Map(v.map(h=>[h.id,h])));
+  sub('meta',v=>{own=v.filter(r=>r.id.startsWith('recipe-'));drawRecs()});
 }
 
 /* ---- povezovanje telefonov ---- */
@@ -239,7 +312,10 @@ let sure=0;$('leave').onclick=()=>{if(Date.now()-sure>4000){sure=Date.now();$('l
 let ask=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;$('install').hidden=false});
 $('install').onclick=async()=>{await ask?.prompt();ask=null;$('install').hidden=true};
 
-go(ls.get('nn-tab')==='cards'?'cards':'list');
+{const t=ls.get('nn-tab');go(['cards','rec'].includes(t)?t:'list')}
+drawRecs();
+/* Nova različica se prikaže takoj, razen če kdo ravno kaj piše. */
+if('serviceWorker'in navigator&&navigator.serviceWorker.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!document.querySelector('dialog[open]')&&!$('new').value)location.reload()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(console.warn);
 navigator.storage?.persist?.().catch(()=>{});
 const saved=clean(ls.get('nn-home')||'');if(saved&&cfg)connect(saved);else pair();
