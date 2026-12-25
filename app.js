@@ -316,7 +316,9 @@ $('install').onclick=async()=>{await ask?.prompt();ask=null;$('install').hidden=
 drawRecs();
 /* Nova različica se prikaže takoj, razen če kdo ravno kaj piše. */
 if('serviceWorker'in navigator&&navigator.serviceWorker.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!document.querySelector('dialog[open]')&&!$('new').value)location.reload()});
-if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(console.warn);
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').then(r=>{
+  /* Telefon aplikacijo pogosto le obudi iz ozadja, zato novo različico preverimo ob vsakem prikazu. */
+  document.addEventListener('visibilitychange',()=>document.hidden||r.update().catch(()=>{}))}).catch(console.warn);
 navigator.storage?.persist?.().catch(()=>{});
 const saved=clean(ls.get('nn-home')||'');if(saved&&cfg)connect(saved);else pair();
 }
