@@ -9,7 +9,11 @@ const schema=Schema.object({properties:{
   stevilo_oseb:Schema.integer({description:'Za koliko oseb so količine. 4, če uporabnik ne pove drugače.'}),
   cas_v_minutah:Schema.integer({description:'Skupni čas priprave in kuhanja v minutah'}),
   sestavine:list('Vsaka sestavina posebej, npr. "500 g mleto meso", "3 jajca", "2 žlici ~oljčno olje", "~sol"'),
-  postopek:list('Koraki v velelniku, npr. "Čebulo sesekljaj in jo zlato prepraži."')}});
+  postopek:list('Koraki v velelniku, npr. "Čebulo sesekljaj in jo zlato prepraži."'),
+  priloge:Schema.array({description:'Natanko 3 različne priloge, najprimernejša prva. Prazno, če jed prilogo že vsebuje ali je ne potrebuje.',items:Schema.object({properties:{
+    ime_priloge:Schema.string({description:'Kratko ime, npr. "Riž" ali "Pire krompir"'}),
+    sestavine_priloge:list('Samo sestavine priloge, v enaki obliki kot pri jedi, npr. "300 g riž"'),
+    priprava:Schema.string({description:'Priprava priloge v enem ali dveh stavkih'})}})})}});
 const RULES=`Si izkušen kuhar in pišeš recepte v pravilni knjižni slovenščini za domačo kuhinjo v Sloveniji.
 Uporabnik napiše, kaj bi jedel. Vrni en preverjen, izvedljiv recept, ki upošteva vse njegove želje, omejitve in alergije. Količine naj bodo za toliko oseb, kot želi, sicer za 4 osebe, in naj bodo za to število smiselne. Pri tradicionalnih jedeh se drži običajnih sestavin.
 Sestavine: najprej količina, nato enota, nato ime v imenovalniku, kakor na nakupovalnem seznamu, npr. "500 g mleto meso", "2 pločevinki pelati", "3 jajca", "2 dl sladka smetana", "2 stroka česen".
@@ -17,7 +21,8 @@ Dovoljene enote: g, kg, ml, dl, l, žlica, žlička, strok, ščepec, pločevink
 Pred ime osnovne zaloge, torej pred sol, poper, vsako olje, kis, suhe začimbe in majhne količine moke ali sladkorja, vedno daj znak ~, npr. "2 žlici ~oljčno olje", "1 žlička ~mleta paprika", "~sol".
 Vse sestavine iz postopka morajo biti na seznamu sestavin. Izberi, kar se dobi v običajni slovenski trgovini.
 Postopek: 3 do 8 kratkih korakov v velelniku druge osebe ednine, brez številk, s temperaturami in časi. Pri mesu, ribah in jajcih navedi, kako se prepozna, da so varno pečeni.
-Če prošnja ni povezana s hrano, vrni prazno ime in prazna seznama.`;
+Priloge: če se jed običajno je s prilogo, npr. meso ali riba v omaki, priloge ne vključi v sestavine jedi, ampak predlagaj natanko 3 različne priloge, ki se k njej najbolje podajo, za enako število oseb in ob upoštevanju istih omejitev in alergij. Če uporabnik prilogo določi sam ali jo jed že vsebuje (testenine, rižota, pica, enolončnica), in pri juhah ter sladicah, naj bo seznam prilog prazen.
+Če prošnja ni povezana s hrano, vrni prazno ime in prazne sezname.`;
 
 let model=null;
 window.NakupAI=async(cfg,ai,wish)=>{
@@ -26,4 +31,4 @@ window.NakupAI=async(cfg,ai,wish)=>{
     model=getGenerativeModel(getAI(app,{backend:new GoogleAIBackend()}),{model:ai.model,systemInstruction:RULES,
       generationConfig:{responseMimeType:'application/json',responseSchema:schema,maxOutputTokens:4096}},{timeout:45000})}
   const r=JSON.parse((await model.generateContent(wish)).response.text());
-  return{t:r.ime_jedi,p:r.stevilo_oseb,m:r.cas_v_minutah,s:r.sestavine,d:r.postopek}};
+  return{t:r.ime_jedi,p:r.stevilo_oseb,m:r.cas_v_minutah,s:r.sestavine,d:r.postopek,pr:(r.priloge||[]).map(x=>({n:x.ime_priloge,s:x.sestavine_priloge,d:x.priprava}))}};

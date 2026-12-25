@@ -137,3 +137,4 @@ a.main{display:grid;place-items:center;text-decoration:none}
 .stick{position:sticky;bottom:0;background:var(--bg);padding:10px 0 calc(16px + env(safe-area-inset-bottom,0px));margin-bottom:calc(-22px - env(safe-area-inset-bottom,0px))}.stick .main{width:100%;min-height:54px}
 .two.w{grid-template-columns:minmax(0,1fr) 90px}
 #ver{color:var(--soft);font-size:14px}
+#rdlg h3{font-size:20px}#rside{display:grid;gap:4px}#rside .tags{flex-wrap:wrap;margin:0;padding:3px 0}#ring h3{padding:16px 0 4px}
