@@ -194,7 +194,12 @@ $('cf').onsubmit=async e=>{e.preventDefault();cerr();let n=$('cnum').value.trim(
   try{await draw(n,f)}catch(x){if(x.message!=='lib')return cerr('Ta številka ne ustreza izbrani vrsti kode. Preveri številko ali izberi Samodejno.')}
   const id=cediting||uid(),d={name,number:n,format:f,note:$('cnote').value.trim(),color:$('cols').querySelector(':checked').value,at:cards.find(c=>c.id===id)?.at||Date.now()};
   if(await save(id,()=>db.doc('cards/'+id).set(d))){$('cedit').close();toast('Kartica je shranjena.')}else cerr('Kartica ni shranjena. Poskusi znova.')};
-$('cdel').onclick=()=>{const c=cards.find(x=>x.id===cediting);$('cedit').close();if(c)save(c.id,()=>db.doc('cards/'+c.id).delete()).then(ok=>ok&&toast('Kartica je izbrisana.',()=>save(c.id,()=>db.doc('cards/'+c.id).set(strip(c)))))};
+/* Na odprti kartici izbris potrdi drugi tap, ker je pri roki na blagajni. */
+const calm=()=>{$('sdel').classList.remove('sure');$('sdel').textContent='Izbriši'};let calmT=0;$('show').addEventListener('close',calm);
+$('sdel').onclick=()=>{clearTimeout(calmT);if(!$('sdel').classList.contains('sure')){$('sdel').classList.add('sure');$('sdel').textContent='Izbrišem za oba?';calmT=setTimeout(calm,5000);return}
+  const c=cards.find(x=>x.id===shown);$('show').close();delCard(c)};
+$('cdel').onclick=()=>{const c=cards.find(x=>x.id===cediting);$('cedit').close();delCard(c)};
+function delCard(c){if(c)save(c.id,()=>db.doc('cards/'+c.id).delete()).then(ok=>ok&&toast('Kartica je izbrisana.',()=>save(c.id,()=>db.doc('cards/'+c.id).set(strip(c)))))}
 
 /* Branje kode s slike: najprej vgrajeni bralnik (Android), nato ZXing (iPhone). */
 const ZF={EAN_13:'EAN13',EAN_8:'EAN8',UPC_A:'UPC',CODE_128:'CODE128',CODE_39:'CODE39',ITF:'ITF',CODABAR:'codabar',QR_CODE:'QR',AZTEC:'AZTEC',PDF_417:'PDF417',DATA_MATRIX:'DATAMATRIX'};

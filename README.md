@@ -7,7 +7,7 @@ Skupni nakupovalni seznam in kartice zvestobe. Spletna aplikacija za namestitev 
 - `lib/pdf*.mjs`: pdf.js 4.10.38 (Apache 2.0), nariše strani kataloga; naloži se šele ob dodajanju kataloga
 - `recipes.js`: vgrajeni recepti
 - `slike.svg`, `slike.js`: sličice izdelkov in besede, po katerih se izberejo. Večina je iz zbirke [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), © Microsoft, licenca MIT.
-- `sw.js`: ob vsaki spremembi datotek povečaj številko (tudi v `index.html` pri `ver`) `nakup-20`
+- `sw.js`: ob vsaki spremembi datotek povečaj številko (tudi v `index.html` pri `ver`) `nakup-21`
 
 Gostuje na poljubnem naslovu HTTPS, na primer GitHub Pages. Kode seznama ne shranjuj v repozitorij.
 

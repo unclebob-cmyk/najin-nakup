@@ -228,7 +228,7 @@ label.l{display:grid;gap:6px;font-size:15px;color:var(--soft)}label.l :is(input,
 /* kartica na blagajni: prepustnica z veliko belo ploskvijo za kodo */
 #show{width:100%;height:100%;max-width:100%;max-height:100%;border-radius:0;margin:0;background:var(--bg);padding:calc(12px + var(--top)) 12px calc(16px + var(--safe))}
 #show[open]{display:flex;flex-direction:column;align-items:center}
-.sx{align-self:end;padding-bottom:12px}.sx button{width:44px;height:44px;border-radius:50%;background:var(--fill);display:grid;place-items:center}
+.sx{display:flex;justify-content:space-between;width:min(560px,100%);padding-bottom:12px}#sdel{color:var(--tint);background:var(--fill);border-radius:22px;padding:0 18px;font-weight:600}#sdel.sure{background:var(--tint);color:var(--on)}.sx [data-close]{width:44px;height:44px;border-radius:50%;background:var(--fill);display:grid;place-items:center}
 #pass{width:min(560px,100%);border-radius:28px;padding:22px 10px 10px;box-shadow:0 0 0 .5px var(--line)}
 #shead{padding:0 12px 20px}#shead h2{font-size:28px;overflow-wrap:anywhere}#shead p{margin-top:2px}
 #code{background:#fff;color:#000;border-radius:20px;display:grid;place-content:center;justify-items:center;gap:20px;padding:44px 4px;min-height:min(340px,48vh);text-align:center}
