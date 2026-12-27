@@ -445,14 +445,17 @@ const priceEl=o=>{const e=el('span',o.r?'pr sale':'pr');e.append(el('b',0,eur(o.
 const when=t=>{const d=new Date(t),h=d.toLocaleTimeString('sl-SI',{hour:'2-digit',minute:'2-digit'});return later(t,0)===today()?'danes ob '+h:day(later(t,0))};
 const count=(n,a,b,c,d)=>{const m=n%100;return n+' '+(m===1?a:m===2?b:m===3||m===4?c:d)};
 /* ---- iskanje cen na zahtevo ----
-   Gumb zažene opravilo Cene na GitHubu, to pa po potrebi še Clauda, ki pri Nakupku preveri Hofer in Lidl. Cene pridejo nazaj skozi bazo. */
+   Gumb zažene opravilo Cene na GitHubu, to pa po potrebi še Clauda, ki pri Nakupku preveri Hofer, Lidl in Eurospin. Cene pridejo nazaj skozi bazo. */
 const putPrices=()=>setPrices([...homeP.filter(r=>r.s!=='hofer'||!box.hofer),...Object.values(box)]);
-function openBox(c){if(c===boxId||c===home)return;boxId=c;boxOff.forEach(f=>f());box={};boxOff=c?['hofer','lidl'].map(s=>fs.doc('homes/'+c+'/meta/prices-'+s).onSnapshot(d=>{delete box[s];if(d.exists)box[s]={...d.data(),s};putPrices();render()},console.error)):[]}
+function openBox(c){if(c===boxId||c===home)return;boxId=c;boxOff.forEach(f=>f());box={};boxOff=c?['hofer','lidl','euro'].map(s=>fs.doc('homes/'+c+'/meta/prices-'+s).onSnapshot(d=>{delete box[s];if(d.exists)box[s]={...d.data(),s};putPrices();render()},console.error)):[]}
+/* Stvari s seznama, ki jih v tej trgovini nismo našli, da prazno mesto ni videti kot napaka. */
+function lacks(id){const P=prices.filter(p=>p.s===id),N=[...new Set(items.filter(i=>!i.done).filter(i=>{const E=P.map(p=>p.M.get(key(i.name))).filter(Boolean);return E.length&&E.every(e=>!e.h.length)}).map(i=>str(i.name)))];
+  return N.length?'Brez cene: '+N.slice(0,4).join(', ')+(N.length>4?' in še '+(N.length-4):''):''}
 function drawFind(){
   let t='';if(wait){const age=Date.now()-wait.at,done=(lastRun.at||0)>wait.at,h=done&&lastRun.h>0&&!((box.hofer?.at||0)>wait.at);
     if(age>(done?8:5)*6e4){t=done?'Hoferjevih cen tokrat ni bilo mogoče dobiti. Druge so osvežene.':'Iskanje traja predolgo. Poskusi znova čez nekaj minut.';wait=null}
-    else if(!done)t='Berem cene v trgovinah Spar, Lidl in Eurospin …';else if(h)t='Spar, Lidl in Eurospin so osveženi. Hofer še preverjam, Lidl pa dopolnjujem. To traja nekaj minut.';
-    else{t=lastRun.h<0?'Cene so osvežene, Hoferja pa ni bilo mogoče preveriti.':'Cene so osvežene.';wait=null}
+    else if(!done)t='Berem cene v trgovinah Spar, Lidl in Eurospin …';else if(h)t='Spar je osvežen. Hofer, Lidl in Eurospin še preverjam pri Nakupku. To traja nekaj minut.';
+    else{t=lastRun.h<0?'Cene so osvežene, Nakupka pa ni bilo mogoče vprašati, zato manjkajo Hoferjeve.':(box.hofer&&!lastRun.h?'Hofer, Lidl in Eurospin so danes že preverjeni, nove cene dobijo ponoči.':'Cene so osvežene.')+(lacks('hofer')?' Česar trgovina nima, piše spodaj pri virih cen.':'');wait=null}
     $('pst').textContent=t;$('pst').hidden=false}
   const run=!!wait&&!((lastRun.at||0)>wait.at);$('pfind').disabled=run;$('pfind').textContent=run?'Iščem cene …':'Poišči cene';$('pfind').hidden=!keys.gh||!items.some(i=>!i.done);
   /* Seznami drugih parov nimajo ključev; cene jim osvežuje urnik. */
@@ -486,8 +489,8 @@ function drawShop(){
   $('noplan').querySelector('h2').textContent=a;$('noplan').querySelector('p').textContent=b;
   [...$('pmax').children].forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===most));
   $('mrow').replaceChildren(...mine.map(o=>{const li=el('li'),b=el('button'),d=el('span','tx');d.append(mark(el('span','st'),o.s),el('b',0,o.n),el('small',0,terms(o)));b.append(d,priceEl(o));b.onclick=()=>openOwn(o.n,o.s);li.append(b);return li}));
-  $('srow').replaceChildren(...SHOPS.map(([id,n])=>{const li=el('li'),b=el('button'),d=el('span','tx'),K=active.filter(k=>k.s===id),c=K.reduce((s,k)=>s+k.o.filter(o=>o.b>=t).length,0),end=K.map(k=>k.to).sort().pop(),W=prices.find(p=>p.s===id),old=W&&Date.now()-W.at>(id==='hofer'?7:2)*864e5;
-    d.append(mark(el('span','st'),id),el('small',0,W&&!K.length?(old?'Cene niso osvežene od ':(id==='hofer'?'Cene prek Nakupka, ':'Spletne cene, '))+when(W.at):K.length?count(c,'znižanje','znižanji','znižanja','znižanj')+', velja do '+day(end)+(W?(id==='hofer'?', cene prek Nakupka ':', spletne cene ')+when(W.at):''):'Ni veljavnega kataloga'));b.append(d,el('span','link',K.length?'Uredi':W?'Dodaj katalog':'Dodaj'));b.setAttribute('aria-label',(K.length?'Uredi katalog ':'Dodaj katalog ')+n);b.onclick=()=>openCat(id);li.append(b);return li}))}
+  $('srow').replaceChildren(...SHOPS.map(([id,n])=>{const li=el('li'),b=el('button'),d=el('span','tx'),K=active.filter(k=>k.s===id),c=K.reduce((s,k)=>s+k.o.filter(o=>o.b>=t).length,0),end=K.map(k=>k.to).sort().pop(),W=prices.filter(p=>p.s===id).sort((a,b)=>b.at-a.at)[0],nak=!!W&&box[id]?.at===W.at,no=lacks(id),old=W&&Date.now()-W.at>(id==='hofer'?7:2)*864e5;
+    d.append(mark(el('span','st'),id),el('small',0,W&&!K.length?(old?'Cene niso osvežene od ':(nak?'Cene prek Nakupka, ':'Spletne cene, '))+when(W.at):K.length?count(c,'znižanje','znižanji','znižanja','znižanj')+', velja do '+day(end)+(W?(nak?', cene prek Nakupka ':', spletne cene ')+when(W.at):''):'Ni veljavnega kataloga'));if(no)d.append(el('small',0,no));b.append(d,el('span','link',K.length?'Uredi':W?'Dodaj katalog':'Dodaj'));b.setAttribute('aria-label',(K.length?'Uredi katalog ':'Dodaj katalog ')+n);b.onclick=()=>openCat(id);li.append(b);return li}))}
 [['1','Ena trgovina'],['2','Dve'],['0','Najceneje']].forEach(([n,t])=>{const b=el('button',0,t);b.dataset.n=n;b.onclick=()=>{most=+n;try{localStorage.setItem('nn-most',n)}catch{}drawShop()};$('pmax').append(b)});
 const slim=o=>({n:o.n,c:o.c,r:o.r||0,x:o.x,b:o.b});
 /* Zapiše trgovine na seznam; razveljavitev vrne prejšnje. */

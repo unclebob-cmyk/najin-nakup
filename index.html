@@ -160,16 +160,16 @@
   <div class="act"><button class="main" id="lshare">Pošlji povabilo</button><button class="plain" id="lcopy">Kopiraj kodo</button></div>
   <button class="plain" id="install" hidden>Namesti aplikacijo na ta telefon</button>
   <div class="act"><button class="link" id="leave">Odklopi ta telefon</button><button class="plain" data-close>Zapri</button></div>
-  <p id="ver">Različica 19</p>
+  <p id="ver">Različica 20</p>
 </div></dialog>
 <dialog id="zdlg" class="sheet"><form class="f" id="zf" novalidate>
   <h2>Vklopi iskanje cen</h2>
   <p>To urediš enkrat. Ključa se shranita v vajin zasebni seznam in delujeta na obeh telefonih.</p>
   <label class="l">Ključ za GitHub<input id="zgh" type="password" autocomplete="off" placeholder="github_pat_…"></label>
   <p class="hint"><a href="https://github.com/settings/personal-access-tokens/new?name=Najin%20nakup&description=Gumb%20Poi%C5%A1%C4%8Di%20cene&actions=write" target="_blank" rel="noopener">Ustvari ključ</a> samo za repozitorij najin-nakup, z dovoljenjem Actions: Read and write.</p>
-  <label class="l">Ključ za Claude (za Hofer in Lidl)<input id="zcl" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
-  <p class="hint">Ustvariš ga v <a href="https://claude.ai/code/routines/trig_012JBCoRopQJdmy1gb2ztS4G" target="_blank" rel="noopener">opravilu Hoferjeve cene</a>. Brez njega se iščejo samo Spar, Eurospin in Lidlove akcije.</p>
-  <label class="l">Koda nabiralnika (za Hofer)<input id="zbox" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+  <label class="l">Ključ za Claude (za Hofer, Lidl in Eurospin)<input id="zcl" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
+  <p class="hint">Ustvariš ga v <a href="https://claude.ai/code/routines/trig_012JBCoRopQJdmy1gb2ztS4G" target="_blank" rel="noopener">opravilu Hoferjeve cene</a>. Brez njega ni Hoferja, pri Lidlu in Eurospinu pa so predvsem akcije.</p>
+  <label class="l">Koda nabiralnika<input id="zbox" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
   <p class="err" id="zerr" role="alert" hidden></p>
   <div class="act"><button class="main">Shrani</button><button type="button" class="plain" data-close>Prekliči</button></div>
 </form></dialog>

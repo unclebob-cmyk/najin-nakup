@@ -1,5 +1,5 @@
 /* Ob vsaki spremembi datotek povečaj številko, da telefona dobita novo različico. */
-const V='nakup-19',F=['./','index.html','style.css','app.js','recipes.js','slike.js','slike.svg','config.js','manifest.webmanifest','icons/192.png','icons/180.png',
+const V='nakup-20',F=['./','index.html','style.css','app.js','recipes.js','slike.js','slike.svg','config.js','manifest.webmanifest','icons/192.png','icons/180.png',
 'lib/firebase-app-compat.js','lib/firebase-auth-compat.js','lib/firebase-firestore-compat.js','lib/JsBarcode.all.min.js','lib/qrcode.js','lib/bwip-js-min.js','lib/zxing.min.js','lib/ai.js'];
 addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(F.map(f=>new Request(f,{cache:'reload'})))).then(()=>skipWaiting())));
 addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('nakup-')&&x!==V).map(x=>caches.delete(x)))).then(()=>clients.claim())));
