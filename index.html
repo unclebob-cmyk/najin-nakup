@@ -5,7 +5,7 @@
 <title>Najin nakup</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#cf2e1c" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#8f2114" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#7f2014" media="(prefers-color-scheme: dark)">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="mobile-web-app-capable" content="yes">
@@ -19,56 +19,60 @@
 </head>
 <body data-tab="list">
 <header><div class="wrap">
-  <div class="top"><h1>Najin nakup</h1><button id="link"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="2" y="2" width="9" height="16" rx="2"/><path d="M15 6h3M15 10h3M15 14h3"/></svg>Poveži</button></div>
+  <div class="top"><h1>Najin nakup</h1><button id="link" class="rnd" aria-label="Poveži telefona"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 20.5c0-3.6 3-6 7-6s7 2.4 7 6M19 7.5v6M16 10.5h6"/></svg></button></div>
   <p id="sub" aria-live="polite">Nalagam seznam …</p>
-  <form id="add"><input id="new" aria-label="Dodaj na seznam" placeholder="Mleko 2 l, kruh, jajca …" autocomplete="off" enterkeyhint="done" maxlength="400"><button aria-label="Dodaj"><svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M13 4v18M4 13h18"/></svg></button></form>
-  <div id="sug" aria-label="Pogosto kupljeno"></div>
+  <div id="prog" hidden><i></i></div>
+  <button id="plus"><span>Kaj potrebujeta?</span><i><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></i></button>
 </div></header>
 <div id="note" role="status" hidden><div class="wrap"></div></div>
 <main class="wrap">
   <section class="list" aria-label="Nakupovalni seznam">
-    <div class="tags" id="sort" role="group" aria-label="Razvrsti seznam" hidden><button data-by="dept">Po oddelkih</button><button data-by="shop">Po trgovinah</button></div>
+    <div class="seg" id="sort" role="group" aria-label="Razvrsti seznam" hidden><button data-by="dept">Po oddelkih</button><button data-by="shop">Po trgovinah</button></div>
+    <div id="ready" hidden><span class="pic"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="slike.svg#sparkles"/></svg></span><div><h2>Vse je v vozičku</h2><p>Na blagajni pokažita še kartico.</p></div><button class="main" id="rcards">Pokaži kartice</button></div>
     <ul id="rows"></ul>
-    <div class="empty" id="noitems" hidden><h2>Kaj manjka doma?</h2><p>Vpiši, kaj potrebujeta, ali tapni enega od predlogov. Več stvari loči z vejico.</p></div>
+    <div class="empty" id="noitems" hidden><h2>Kaj manjka doma?</h2><p>Tapni, kar potrebujeta. Vse drugo vpiši v polje »Kaj potrebujeta?«.</p><div class="tiles" id="starters"></div></div>
   </section>
   <section class="side" aria-label="Kartice zvestobe">
-    <div class="hd"><h2 class="t">Kartice</h2><button class="link" id="newcard">Dodaj kartico</button></div>
+    <div class="hd band"><h2 class="t">Kartice</h2><button class="rnd" id="newcard" aria-label="Dodaj kartico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
     <div id="cards"></div>
-    <div class="empty" id="nocards" hidden><h2>Denarnica je še prazna.</h2><p>Skeniraj črtno kodo na kartici ali izberi posnetek zaslona. Kartico bosta videla oba.</p><button class="main" id="firstcard">Dodaj prvo kartico</button></div>
+    <div class="empty" id="nocards" hidden><span class="pic big"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="slike.svg#shopping-bags"/></svg></span><h2>Denarnica je še prazna.</h2><p>Skeniraj črtno kodo na kartici ali izberi posnetek zaslona. Kartico bosta videla oba.</p><button class="main" id="firstcard">Dodaj prvo kartico</button></div>
   </section>
   <section class="rec" aria-label="Recepti">
-    <div class="hd"><h2 class="t">Recepti</h2><button class="link" id="newrec">Dodaj svojega</button></div>
-    <input id="rq" type="search" aria-label="Kaj bi kuhala?" placeholder="Kaj bi kuhala? Npr. nekaj s piščancem" autocomplete="off" enterkeyhint="search" maxlength="80">
+    <div class="hd band"><h2 class="t">Recepti</h2><button class="rnd" id="newrec" aria-label="Dodaj svoj recept"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <div class="find"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20.5 20.5 16 16"/></svg><input id="rq" type="search" aria-label="Kaj bi kuhala?" placeholder="Jed ali sestavina" autocomplete="off" enterkeyhint="search" maxlength="80"></div></div>
     <div class="tags" id="rtags"></div>
     <button class="main" id="rai" hidden></button>
     <p class="err" id="raerr" role="alert" hidden></p>
     <ul id="recs"></ul>
-    <div class="empty" id="norec" hidden><h2>Tega recepta še ni v zbirki.</h2><p>Poišči ga na spletu, prekopiraj sestavine sem in aplikacija bo iz njih naredila seznam.</p><div class="act"><a class="main" id="rweb" target="_blank" rel="noopener">Poišči na spletu</a><button class="plain" id="radd">Dodaj recept</button></div></div>
+    <div class="empty" id="norec" hidden><span class="pic big"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="slike.svg#fork-and-knife-with-plate"/></svg></span><h2>Tega recepta še ni v zbirki.</h2><p>Poišči ga na spletu, prekopiraj sestavine sem in aplikacija bo iz njih naredila seznam.</p><div class="act"><a class="main" id="rweb" target="_blank" rel="noopener">Poišči na spletu</a><button class="plain" id="radd">Dodaj recept</button></div></div>
   </section>
   <section class="shop" aria-label="Trgovine">
-    <button class="main" id="pfind" hidden>Poišči cene</button><p class="hint" id="pst" role="status" hidden></p>
-    <h2 class="t" id="ptitle" hidden>Kje kupiti</h2>
-    <div id="plan" hidden><div class="tags" id="pmax" role="group" aria-label="Število trgovin"></div><ul class="deals" id="prow"></ul><p id="pnone" hidden></p>
+    <div class="hd band"><h2 class="t">Trgovine</h2><button id="pfind" hidden>Poišči cene</button><p id="pst" role="status" hidden></p></div>
+    <div id="plan" hidden><div id="psum" hidden><b></b><span></span><p></p></div><div class="seg" id="pmax" role="group" aria-label="Število trgovin"></div><ul class="deals" id="prow"></ul><p id="pnone" hidden></p>
       <button class="main" id="pgo">Razporedi seznam po trgovinah</button><p class="hint">Cene so iz spletnih trgovin in katalogov. V trgovini so lahko drugačne, zato jih preveri na polici.</p></div>
-    <div class="empty" id="noplan"><h2></h2><p></p></div>
-    <h2 class="t">Najine cene</h2>
+    <div class="empty" id="noplan"><span class="pic big"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="slike.svg#basket"/></svg></span><h2></h2><p></p></div>
+    <h2 class="s">Najine cene</h2>
     <p class="hint">Lidl in Eurospin na spletu objavljata predvsem akcije. Ceno s police vpiši tukaj, da jo bo aplikacija upoštevala.</p>
     <ul class="deals" id="mrow"></ul>
     <button class="plain" id="mown">Vpiši ceno s police</button>
-    <h2 class="t">Cene in katalogi</h2>
+    <h2 class="s">Viri cen</h2>
     <ul class="deals" id="srow"></ul>
     <button class="link" id="pkeys">Nastavitve iskanja cen</button>
   </section>
 </main>
 <nav aria-label="Pogled">
-  <button data-go="list" aria-pressed="true"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 3-4M3 17l2 2 3-4M12 6h9M12 17h9"/></svg>Seznam</button>
-  <button data-go="cards" aria-pressed="false"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M7 9v6M11 9v6M14 9v6M17.5 9v6"/></svg>Kartice</button>
-  <button data-go="rec" aria-pressed="false"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM1 10h22M9 3v3M15 3v3"/></svg>Recepti</button>
-  <button data-go="shop" aria-pressed="false"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l2-5h14l2 5M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v8h14v-8M10 20v-5h4v5"/></svg>Trgovine</button>
+  <button data-go="list" aria-pressed="true"><i><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 3-4M3 17l2 2 3-4M12 6h9M12 17h9"/></svg></i>Seznam</button>
+  <button data-go="cards" aria-pressed="false"><i><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M7 9v6M11 9v6M14 9v6M17.5 9v6"/></svg></i>Kartice</button>
+  <button data-go="rec" aria-pressed="false"><i><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM1 10h22M9 3v3M15 3v3"/></svg></i>Recepti</button>
+  <button data-go="shop" aria-pressed="false"><i><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l2-5h14l2 5M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v8h14v-8M10 20v-5h4v5"/></svg></i>Trgovine</button>
 </nav>
 
+<dialog id="adlg" aria-label="Dodaj na seznam"><div class="ab">
+  <form id="add"><input id="new" aria-label="Dodaj na seznam" placeholder="Mleko 2 l, kruh, jajca …" autocomplete="off" enterkeyhint="done" maxlength="400"><button aria-label="Dodaj"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></form><button class="link" data-close>Končano</button></div>
+  <div class="as"><div id="last" hidden><span class="pic"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="slike.svg#basket"/></svg></span><div><b></b><div class="tags" role="group" aria-label="Količina"></div></div></div><h3 id="sugh"></h3><div class="tiles" id="sug"></div></div>
+</dialog>
 <dialog id="edit" class="sheet"><form class="f" id="ef">
-  <h2>Uredi izdelek</h2>
+  <h2 tabindex="-1" autofocus>Uredi izdelek</h2>
   <label class="l">Ime<input id="ename" required maxlength="80" autocomplete="off"></label>
   <div class="two"><label class="l">Količina<input id="eqty" maxlength="24" autocomplete="off" placeholder="npr. 2 l"></label>
   <label class="l">Oddelek<select id="ecat"></select></label></div>
@@ -77,7 +81,7 @@
 </form></dialog>
 
 <dialog id="cedit" class="sheet"><form class="f" id="cf">
-  <h2 id="ctitle">Nova kartica</h2>
+  <h2 id="ctitle" tabindex="-1" autofocus>Nova kartica</h2>
   <div class="scans"><button type="button" class="main" id="live">Skeniraj s kamero</button>
   <div class="scan"><span id="scant">Izberi sliko</span><input type="file" id="cfile" accept="image/*" aria-label="Slika črtne kode"></div></div>
   <div class="chips" id="pre"></div>
@@ -91,12 +95,13 @@
 </form></dialog>
 
 <dialog id="show" aria-labelledby="sname">
-  <div id="shead"><div><h2 id="sname"></h2><p id="snote"></p></div><button data-close aria-label="Zapri"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="m4 4 14 14M18 4 4 18"/></svg></button></div>
+  <div id="shead"><div><h2 id="sname"></h2><p id="snote"></p></div><button data-close aria-label="Zapri"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <div id="code"><div id="bars"></div><div id="num"></div></div>
   <div id="sfoot"><button id="scopy">Kopiraj številko</button><button id="sedit">Uredi</button></div>
 </dialog>
 <dialog id="rdlg" class="sheet" aria-labelledby="rname"><div class="f">
-  <div class="hd"><div><h2 id="rname"></h2><p id="rmeta"></p></div><button class="x" data-close aria-label="Zapri"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="m4 4 14 14M18 4 4 18"/></svg></button></div>
+  <div class="hero" id="rhero"><span class="pic"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="slike.svg#fork-and-knife-with-plate"/></svg></span><button class="x" data-close aria-label="Zapri"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div><h2 id="rname"></h2><p id="rmeta"></p></div>
   <div class="serv"><b>Za koliko oseb</b><button id="rminus" aria-label="Manj oseb">−</button><output id="rp"></output><button id="rplus" aria-label="Več oseb">+</button></div>
   <ul id="ring"></ul>
   <div id="rside" role="group" aria-labelledby="rsideh"><h3 id="rsideh">Izberi prilogo</h3><div class="tags" id="rsides"></div></div>
@@ -105,10 +110,16 @@
   <a class="link" id="rlink" target="_blank" rel="noopener" hidden>Odpri izvirni recept</a>
   <button class="link" id="redit" hidden>Uredi recept</button>
   <div class="act" id="raiact" hidden><button class="plain" id="rsave">Shrani med najine</button><button class="plain" id="rother">Predlagaj drugačnega</button></div>
-  <div class="stick"><button class="main" id="rgo"></button></div>
+  <div class="stick"><button class="plain" id="rcook">Kuhaj</button><button class="main" id="rgo"></button></div>
 </div></dialog>
+<dialog id="cook" aria-labelledby="cname2">
+  <div class="ch"><div><b id="cname2"></b><p id="cn"></p></div><button class="x" data-close aria-label="Končaj kuhanje"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div id="cseg" aria-hidden="true"></div><div id="ctimers"></div>
+  <div id="cbody"><p id="ctext" aria-live="polite"></p><div id="cset"></div><ul id="cing"></ul><details><summary>Vse sestavine</summary><ul id="call"></ul></details></div>
+  <div class="cf"><button class="plain" id="cprev">Nazaj</button><button class="main" id="cnext">Naprej</button></div>
+</dialog>
 <dialog id="redlg" class="sheet"><form class="f" id="rf">
-  <h2 id="rtitle">Nov recept</h2>
+  <h2 id="rtitle" tabindex="-1" autofocus>Nov recept</h2>
   <div class="two w"><label class="l">Ime jedi<input id="rn" required maxlength="80" autocomplete="off"></label><label class="l">Oseb<input id="rpp" type="number" inputmode="numeric" min="1" max="30" required></label></div>
   <label class="l">Sestavine, vsaka v svoji vrstici<textarea id="ri" rows="7" required maxlength="4000" placeholder="500 g mleto meso&#10;2 čebula&#10;sol"></textarea></label>
   <label class="l">Postopek<textarea id="rd" rows="5" maxlength="8000"></textarea></label>
@@ -116,13 +127,13 @@
   <div class="act"><button class="main">Shrani</button><button type="button" class="plain" id="rdel">Izbriši</button><button type="button" class="plain" data-close>Prekliči</button></div>
 </form></dialog>
 <dialog id="odlg" class="sheet" aria-labelledby="oname"><div class="f">
-  <div class="hd"><h2 id="oname"></h2><button class="x" data-close aria-label="Zapri"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="m4 4 14 14M18 4 4 18"/></svg></button></div>
+  <div class="hd"><h2 id="oname"></h2><button class="x" data-close aria-label="Zapri"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <ul class="deals" id="orow"></ul>
   <button class="plain" id="oown">Vpiši ceno s police</button>
   <button class="plain" id="onone">Odstrani trgovino s te stvari</button>
 </div></dialog>
 <dialog id="mdlg" class="sheet"><form class="f" id="mf" novalidate>
-  <h2>Cena s police</h2>
+  <h2 tabindex="-1" autofocus>Cena s police</h2>
   <label class="l">Izdelek<input id="mn" maxlength="80" autocomplete="off" list="mlist" placeholder="npr. pesto genovese"></label><datalist id="mlist"></datalist>
   <label class="l">Trgovina<select id="ms"></select></label>
   <div class="two"><label class="l">Cena v €<input id="mc" inputmode="decimal" maxlength="9" autocomplete="off" placeholder="1,19"></label><label class="l">Pakiranje<input id="mp" maxlength="24" autocomplete="off" placeholder="190 g"></label></div>
@@ -130,7 +141,7 @@
   <div class="act"><button class="main">Shrani</button><button type="button" class="plain" id="mdel" hidden>Izbriši</button><button type="button" class="plain" data-close>Prekliči</button></div>
 </form></dialog>
 <dialog id="kdlg" class="sheet" aria-labelledby="kname"><form class="f" id="kf">
-  <div class="hd"><h2 id="kname"></h2><button type="button" class="x" data-close aria-label="Zapri"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="m4 4 14 14M18 4 4 18"/></svg></button></div>
+  <div class="hd"><h2 id="kname"></h2><button type="button" class="x" data-close aria-label="Zapri"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <ul id="khave"></ul>
   <div id="kscan" class="f0"><ol class="steps"><li><a class="link" id="klink" target="_blank" rel="noopener"></a> in shrani aktualni katalog kot PDF.</li><li>Vrni se sem in izberi shranjeno datoteko. Lahko izbereš tudi posnetke zaslona.</li></ol>
   <div class="scan"><span>Izberi PDF ali slike</span><input type="file" id="kfile" accept="application/pdf,image/*" multiple aria-label="Katalog v PDF ali slike"></div></div>
@@ -148,7 +159,7 @@
   <div class="act"><button class="main" id="lshare">Pošlji povabilo</button><button class="plain" id="lcopy">Kopiraj kodo</button></div>
   <button class="plain" id="install" hidden>Namesti aplikacijo na ta telefon</button>
   <div class="act"><button class="link" id="leave">Odklopi ta telefon</button><button class="plain" data-close>Zapri</button></div>
-  <p id="ver">Različica 16</p>
+  <p id="ver">Različica 17</p>
 </div></dialog>
 <dialog id="zdlg" class="sheet"><form class="f" id="zf" novalidate>
   <h2>Vklopi iskanje cen</h2>
@@ -162,6 +173,7 @@
   <div class="act"><button class="main">Shrani</button><button type="button" class="plain" data-close>Prekliči</button></div>
 </form></dialog>
 <div id="pair" hidden><div>
+  <div class="deco"><span class="pic"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="slike.svg#bread"/></svg></span><span class="pic"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="slike.svg#banana"/></svg></span><span class="pic"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="slike.svg#glass-of-milk"/></svg></span><span class="pic"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="slike.svg#cheese-wedge"/></svg></span><span class="pic"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="slike.svg#tomato"/></svg></span></div>
   <h1>Najin nakup</h1><p id="ptext">Skupni seznam in kartice zvestobe na obeh telefonih.</p>
   <section id="pios" hidden><h2>Najprej jo namesti</h2><ol><li>V Safariju tapni gumb za deljenje.</li><li>Izberi »Dodaj na začetni zaslon«.</li><li>Odpri novo ikono in tam nadaljuj.</li></ol>
     <div id="pcode" hidden><p>To kodo vpišeš v aplikaciji, zato jo kopiraj:</p><div class="code"></div><button class="main" id="pcopy">Kopiraj kodo</button></div></section>
@@ -175,6 +187,7 @@
 <script src="lib/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
 <script src="recipes.js"></script>
+<script src="slike.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
