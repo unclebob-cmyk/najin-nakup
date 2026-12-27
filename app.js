@@ -276,8 +276,9 @@ const plus=(a,b)=>{if(!a||!b)return a||b;const out=[];let hit=false;const y=ing(
 let own=[],tag='',cur=null,people=4,off=new Map(),recEd=null;
 const TAGS=[['','Vsi'],['moji','Najini'],['hitro','Do pol ure'],['meso','Z mesom'],['brez','Brez mesa'],['juha','Juhe in enolončnice'],['test','Testenine'],['sladko','Sladko']];
 const lines=v=>Array.isArray(v)?v.map(str):[],
-  cleanSides=v=>(Array.isArray(v)?v:[]).map(x=>({n:str(x?.n).trim().slice(0,40),s:lines(x?.s).map(y=>y.trim().slice(0,120)).filter(Boolean).slice(0,15),d:str(x?.d).replaceAll('~','').slice(0,600)})).filter(x=>x.n&&x.s.length).slice(0,3),
-  all=()=>[...own.map(r=>({id:r.id,own:true,t:str(r.t),k:'',g:'moji',p:+r.p||4,s:lines(r.s),d:lines(r.d),url:str(r.url),pr:cleanSides(r.pr)})).sort((a,b)=>a.t.localeCompare(b.t,'sl')),...(window.RECIPES||[])];
+  kc=v=>{v=Math.round(+v);return v>0&&v<1e5?v:0},
+  cleanSides=v=>(Array.isArray(v)?v:[]).map(x=>({n:str(x?.n).trim().slice(0,40),s:lines(x?.s).map(y=>y.trim().slice(0,120)).filter(Boolean).slice(0,15),d:str(x?.d).replaceAll('~','').slice(0,600),e:kc(x?.e)})).filter(x=>x.n&&x.s.length).slice(0,3),
+  all=()=>[...own.map(r=>({id:r.id,own:true,t:str(r.t),k:'',g:'moji',p:+r.p||4,s:lines(r.s),d:lines(r.d),url:str(r.url),e:kc(r.e),pr:cleanSides(r.pr)})).sort((a,b)=>a.t.localeCompare(b.t,'sl')),...(window.RECIPES||[])];
 const STOP=new Set('nekaj kaj bi rad rada kuhal kuhala skuhal skuhala skuhati jedel jedla danes jutri recept recepta recepte kosilo vecerjo vecerja za ali in pa se mi me na po iz od brez dobrega dobro hitrega hitro sladkega lahkega zelim hocem prosim'.split(' '));
 const stem=w=>{w=w.replace('piscanec','piscanc');return w.length>4?w.replace(/(ami|emi|ega|emu|em|om|imi|im|jo|ih|a|e|i|o|u)$/,''):w.length>3?w.replace(/[aeiou]$/,''):w};
 const words=s=>norm(s).split(/[^a-z0-9]+/).filter(Boolean);
@@ -300,23 +301,28 @@ $('rq').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
 $('rtags').append(...TAGS.map(([v,t])=>{const b=el('button',0,t);b.setAttribute('aria-pressed',v===tag);b.onclick=()=>{tag=v;[...$('rtags').children].forEach(x=>x.setAttribute('aria-pressed',x===b));drawRecs()};return b}));
 
 /* Priloge za 4 osebe za recepte, ki svojih nimajo. */
-const SIDES={riz:{n:'Riž',s:['300 g riž','~sol'],d:'Riž speri, da je voda bistra. Daj ga v dvakratno količino osoljene vode, zavri in pokritega na najnižjem ognju kuhaj 12 do 15 minut, da vpije vodo. Vmes ga ne mešaj. Odstavi, pokritega pusti še 5 minut in razrahljaj z vilicami.'},
-  test:{n:'Testenine',s:['400 g testenine','~sol'],d:'Zavri velik lonec dobro osoljene vode. Testenine kuhaj minuto manj, kot piše na embalaži, in vmes premešaj. Pred odcejanjem prihrani skodelico vode. Zmešaj jih z omako in nekaj žlicami prihranjene vode, da se je oprimejo.'},
-  pire:{n:'Pire krompir',s:['1 kg krompir','2 dl mleko','40 g maslo','~sol'],d:'Krompir olupi, nareži na enake kose in ga daj v hladno osoljeno vodo. Od vretja kuhaj 15 do 20 minut, da ga nož zlahka prebode. Odcedi, pusti minuto, da izpari, in pretlači. Dodaj maslo in po malem vroče mleko, da je pire gladek.'},
-  pecen:{n:'Pečen krompir',s:['1 kg krompir','3 žlice ~oljčno olje','~rožmarin','~sol'],d:'Pečico segrej na 200 °C. Krompir nareži na enako velike krhlje, osuši in zmešaj z oljem, rožmarinom in soljo. Razporedi ga v eni plasti in peci 40 do 45 minut. Po 20 minutah ga obrni. Pripravljen je, ko je zunaj zlato rjav, znotraj pa mehak.'},
-  kruh:{n:'Kruh',s:['1 bel kruh'],d:'Kruh nareži in po želji popeci.'},
-  solata:{n:'Zelena solata',s:['1 zelena solata','2 žlici ~oljčno olje','1 žlica ~kis','~sol'],d:'Solato operi, osuši in tik pred serviranjem začini z oljem, kisom in soljo.'}};
+const SIDES={riz:{n:'Riž',e:1050,s:['300 g riž','~sol'],d:'Riž speri, da je voda bistra. Daj ga v dvakratno količino osoljene vode, zavri in pokritega na najnižjem ognju kuhaj 12 do 15 minut, da vpije vodo. Vmes ga ne mešaj. Odstavi, pokritega pusti še 5 minut in razrahljaj z vilicami.'},
+  test:{n:'Testenine',e:1420,s:['400 g testenine','~sol'],d:'Zavri velik lonec dobro osoljene vode. Testenine kuhaj minuto manj, kot piše na embalaži, in vmes premešaj. Pred odcejanjem prihrani skodelico vode. Zmešaj jih z omako in nekaj žlicami prihranjene vode, da se je oprimejo.'},
+  pire:{n:'Pire krompir',e:1090,s:['1 kg krompir','2 dl mleko','40 g maslo','~sol'],d:'Krompir olupi, nareži na enake kose in ga daj v hladno osoljeno vodo. Od vretja kuhaj 15 do 20 minut, da ga nož zlahka prebode. Odcedi, pusti minuto, da izpari, in pretlači. Dodaj maslo in po malem vroče mleko, da je pire gladek.'},
+  pecen:{n:'Pečen krompir',e:1010,s:['1 kg krompir','3 žlice ~oljčno olje','~rožmarin','~sol'],d:'Pečico segrej na 200 °C. Krompir nareži na enako velike krhlje, osuši in zmešaj z oljem, rožmarinom in soljo. Razporedi ga v eni plasti in peci 40 do 45 minut. Po 20 minutah ga obrni. Pripravljen je, ko je zunaj zlato rjav, znotraj pa mehak.'},
+  kruh:{n:'Kruh',e:1250,s:['1 bel kruh'],d:'Kruh nareži in po želji popeci.'},
+  solata:{n:'Zelena solata',e:260,s:['1 zelena solata','2 žlici ~oljčno olje','1 žlica ~kis','~sol'],d:'Solato operi, osuši in tik pred serviranjem začini z oljem, kisom in soljo.'}};
 const FULL=/(^| )(riz|testenin|spaget|makaron|rezanc|krompir|polent|kruh|njoki|tortilj|lepinj|bombet|toast|kas|jesprenj|listi|vlecen|moka za)/;
 const sides=r=>{if(r.pr?.length)return r.pr;const g=r.g.split(' '),t=norm(r.t);
   if(r.ai||g.includes('sladko')||g.includes('juha')||/juha|solat|torta|kolac|sladoled|smuti/.test(t))return[];
   if(/omlet/.test(t))return[SIDES.kruh,SIDES.solata,SIDES.pecen];if(/sarma/.test(t)||/segedin|golaz/.test(t)&&!r.s.some(x=>FULL.test(norm(x))))return[SIDES.pire,SIDES.kruh,SIDES.pecen];
   if(r.s.some(x=>!/^\d+ zlic/.test(norm(x))&&FULL.test(norm(x))))return[];return[SIDES.riz,SIDES.test,SIDES.pire]};
 let side=null;
-const parts=()=>[...scaled(cur.s,cur.p,'j'),...(side?scaled(side.s,side.p||(Object.values(SIDES).includes(side)?4:cur.p),'p'):[])];
+const sbase=()=>side.p||(Object.values(SIDES).includes(side)?4:cur.p);
+const parts=()=>[...scaled(cur.s,cur.p,'j'),...(side?scaled(side.s,sbase(),'p'):[])];
 const scaled=(S,base,k)=>S.map(ing).filter(x=>x.name).map(x=>({...x,k,q:amt(x.n==null?null:x.n*people/base,x.u),b:amt(x.n==null?null:x.n*people/base,x.u,true)})).map((x,i)=>({...x,id:k+i}));
 const chosen=()=>parts().filter(x=>off.get(x.id)??!x.basic);
 const things=n=>{const m=n%100;return n+(m===1?' stvar':m===2?' stvari':m===3||m===4?' stvari':' stvari')};
-function drawRec(){$('rp').textContent=people;$('rminus').disabled=people<2;
+/* Ocena kalorij za izbrano število oseb, skupaj z izbrano prilogo. */
+const round=(n,k)=>(Math.max(k,Math.round(n/k)*k)).toLocaleString('sl-SI');
+function drawKcal(){const has=!!cur.e,n=cur.e*people/cur.p+(side?.e?side.e*people/sbase():0);$('rkcal').hidden=!has;$('restk').hidden=has||!AI?.key;
+  if(has)$('rkcal').textContent='Celoten recept'+(side?.e?' s prilogo':'')+(side&&!side.e?' brez priloge':'')+': približno '+round(n,50)+' kcal'+(people>1?', na osebo '+round(n/people,10):'')}
+function drawRec(){drawKcal();$('rp').textContent=people;$('rminus').disabled=people<2;
   $('ring').replaceChildren(...parts().flatMap(x=>{const li=el('li'),l=el('label'),c=el('input');c.type='checkbox';c.id='ring-'+x.id;c.checked=off.get(x.id)??!x.basic;c.onchange=()=>{off.set(x.id,c.checked);cta()};l.append(c,itemPic(el('i','pic'),x.name,guess(x.name)),el('span',0,x.name),el('em',0,x.q));li.append(l);if(x.id!=='p0')return[li];const h=el('li');h.append(el('h3',0,'Priloga: '+side.n));return[h,li]}));cta()}
 function drawSides(){const S=sides(cur);$('rside').hidden=!S.length;
   $('rsides').replaceChildren(...[null,...S].map((x,i)=>{const b=el('button',0,x?x.n:'Brez');b.id='rs'+i;b.setAttribute('aria-pressed',side===x);b.onclick=()=>{side=x;for(const k of off.keys())if(k[0]==='p')off.delete(k);drawSides();drawRec();$('rs'+i).focus({preventScroll:true})};return b}));
@@ -372,8 +378,10 @@ async function askAi(say,fn){if(thinking)return;const inDlg=$('rdlg').open,fail=
   catch(e){console.error(e);const m=str(e?.message);fail(/429|402|quota|exhausted|billing|credit/i.test(m)?'Umetna inteligenca je dosegla omejitev porabe. Poskusi pozneje.':/app.?check|recaptcha|401|403/i.test(m)?'Umetna inteligenca je zavrnila dostop. Preveri AI Logic in App Check v Firebase. ('+m.slice(0,160)+')':'Recepta ni bilo mogoče sestaviti. Poskusi znova.')}
   finally{thinking=busyIdea='';$('rother').disabled=false;$('rother').textContent='Predlagaj drugačnega';drawRecs()}}
 const NOFOOD='Iz tega ne znam sestaviti recepta. Napiši jed ali sestavine.';
+/* Zunaj teh meja na osebo je ocena skoraj gotovo napačna. */
+const okK=(e,p)=>{const n=kc(e)/(p||4);return n>=40&&n<=2500?kc(e):0};
 async function compose(f,text){const r=await f(cfg,AI,text),s=lines(r?.s).map(x=>x.trim().slice(0,120)).filter(Boolean).slice(0,40),t=str(r?.t).trim().slice(0,80);
-  return t&&s.length?{id:'ai',ai:true,t,k:'',g:'',m:Math.max(1,Math.round(+r.m)||30),p:Math.min(30,Math.max(1,Math.round(+r.p)||4)),s,pr:cleanSides(r.pr),d:lines(r.d).map(x=>x.replace(/^\d+[.)]\s+/,'').replaceAll('~','').slice(0,1000)).slice(0,20)}:null}
+  return t&&s.length?{id:'ai',ai:true,t,k:'',g:'',m:Math.max(1,Math.round(+r.m)||30),p:Math.min(30,Math.max(1,Math.round(+r.p)||4)),s,e:okK(r.e,r.p),pr:cleanSides(r.pr),d:lines(r.d).map(x=>x.replace(/^\d+[.)]\s+/,'').replaceAll('~','').slice(0,1000)).slice(0,20)}:null}
 /* Splošna želja da pet predlogov, točno imenovana jed pa takoj recept. */
 const askIdeas=(q,more)=>askAi(more?'Iščem še pet …':'Iščem predloge …',async(f,fail)=>{const old=more?ideas:{L:[]},have=[...old.L.map(x=>x.t),...search(q).slice(0,12).map(r=>r.t)],r=await f.ideas(cfg,AI,q.slice(0,200),have);
   const seen=new Set(old.L.map(x=>key(x.t))),L=(Array.isArray(r?.l)?r.l:[]).map(x=>({t:str(x?.t).trim().slice(0,80),m:Math.max(1,Math.round(+x?.m)||30),o:str(x?.o).trim().slice(0,140)})).filter(x=>x.t&&!seen.has(key(x.t))&&seen.add(key(x.t))).slice(0,5);
@@ -384,14 +392,19 @@ function openIdea(x){const w=ideas.w,k=norm(w)+'|'+x.t,show=c=>{wish=w;given=ide
   askAi('Sestavljam recept …',async(f,fail)=>{const c=await compose(f,'Jed: '+x.t+' ('+x.o+'). Priprava naj traja največ '+x.m+' minut. Upoštevaj tudi prvotno željo: '+w.slice(0,200));if(!c)return fail('Tega recepta ni bilo mogoče sestaviti. Izberi drugega.');made.set(k,c);if(document.body.dataset.tab==='rec'&&!document.querySelector('dialog[open]'))show(c)})}
 $('rai').onclick=()=>askIdeas($('rq').value.trim());$('rmore').onclick=()=>askIdeas(ideas.w,true);
 $('rother').onclick=()=>askAi('Sestavljam recept …',async(f,fail)=>{const c=await compose(f,wish.slice(0,200)+'\n\nPredlagaj drugačno jed ali izvedbo, kot so bile te: '+given.join(', '));if(!c)return fail(NOFOOD);given.push(c.t);if($('rdlg').open)showRec(c)});
+$('restk').onclick=async()=>{const c=cur,b=$('restk');if(thinking)return;b.disabled=true;b.textContent='Ocenjujem …';await askAi('Ocenjujem kalorije …',async(f,fail)=>{const r=await f.kcal(cfg,AI,c),e=okK(r?.e,c.p);if(!e)return fail('Kalorij ni bilo mogoče oceniti. Poskusi znova.');
+  c.e=e;c.pr=(c.pr||[]).map((x,i)=>({...x,e:kc(r.pr?.[i])}));if(cur===c)side=side&&c.pr.find(x=>x.n===side.n)||side;if(cur===c&&$('rdlg').open){drawSides();drawRec()}
+  if(c.own)save(c.id,()=>db.doc('meta/'+c.id).update({e,pr:c.pr}))});b.disabled=false;b.textContent='Oceni kalorije'};
 $('rsave').onclick=async()=>{const c=cur,id='recipe-'+uid(),b=$('rsave');b.disabled=true;
-  if(await save(id,()=>db.doc('meta/'+id).set({t:c.t,p:c.p,s:c.s,d:c.d,pr:c.pr||[],url:'',at:Date.now()}))){if(cur===c)b.textContent='Shranjeno'}else b.disabled=false};
+  if(await save(id,()=>db.doc('meta/'+id).set({t:c.t,p:c.p,e:c.e||0,s:c.s,d:c.d,pr:c.pr||[],url:'',at:Date.now()}))){if(cur===c)b.textContent='Shranjeno'}else b.disabled=false};
 
 /* Najini recepti so v zbirki "meta", ki jo pravila v Firebase že dovolijo. */
 function openRed(r,name){recEd=r?.id||null;$('rtitle').textContent=r?'Uredi recept':'Nov recept';$('rn').value=r?.t||name||'';$('rpp').value=r?.p||4;$('ri').value=(r?.s||[]).join('\n');$('rd').value=(r?.d||[]).join('\n');$('ru').value=r?.url||'';$('rdel').hidden=!r;$('redlg').showModal()}
 $('newrec').onclick=()=>openRed();$('radd').onclick=()=>openRed(null,$('rq').value.trim());$('redit').onclick=()=>{$('rdlg').close();openRed(cur)};
 const split=v=>v.split('\n').map(s=>s.trim()).filter(Boolean);
-$('rf').onsubmit=async e=>{e.preventDefault();const s=split($('ri').value),n=$('rn').value.trim(),t=n&&n[0].toUpperCase()+n.slice(1);if(!t||!s.length)return;const id=recEd||'recipe-'+uid(),r={t,p:Math.min(30,Math.max(1,Math.round(+$('rpp').value)||4)),s,pr:cleanSides(own.find(x=>x.id===id)?.pr),d:split($('rd').value).map(x=>x.replace(/^\d+[.)]\s+/,'')),url:$('ru').value.trim(),at:Date.now()};
+$('rf').onsubmit=async e=>{e.preventDefault();const s=split($('ri').value),n=$('rn').value.trim(),t=n&&n[0].toUpperCase()+n.slice(1);if(!t||!s.length)return;const id=recEd||'recipe-'+uid(),r={t,p:Math.min(30,Math.max(1,Math.round(+$('rpp').value)||4)),s,pr:cleanSides(own.find(x=>x.id===id)?.pr),d:split($('rd').value).map(x=>x.replace(/^\d+[.)]\s+/,'')),url:$('ru').value.trim(),at:Date.now()},was=own.find(x=>x.id===id);
+  /* Ob spremenjenih sestavinah stara ocena kalorij ne velja več. */
+  if(was?.e&&+was.p===r.p&&lines(was.s).join()===s.join())r.e=was.e;
   if(await save(id,()=>db.doc('meta/'+id).set(r))){own=[...own.filter(x=>x.id!==id),{...r,id}];$('redlg').close();$('rq').value='';drawRecs();openRec(id)}};
 $('rdel').onclick=()=>{const r=own.find(x=>x.id===recEd);$('redlg').close();if(r)save(r.id,()=>db.doc('meta/'+r.id).delete()).then(ok=>ok&&toast('Recept je izbrisan.',()=>save(r.id,()=>db.doc('meta/'+r.id).set(strip(r)))))};
 

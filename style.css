@@ -210,7 +210,8 @@ label.l{display:grid;gap:6px;font-size:15px;color:var(--soft)}label.l :is(input,
 #rside{display:grid;gap:12px}#rside .tags{flex-wrap:wrap}
 #rsteps{display:grid;gap:18px;counter-reset:k}#rsteps li{counter-increment:k;display:grid;grid-template-columns:20px 1fr;gap:12px;font-size:16px;line-height:1.5}
 #rsteps li::before{content:counter(k);font-weight:600;color:var(--tint)}
-#rdlg .f>.link{justify-self:start;display:inline-flex;align-items:center;text-decoration:none}
+#rkcal{padding-left:4px;color:var(--ink);font-size:15px;text-wrap:balance;font-variant-numeric:tabular-nums}#restk{margin:-8px 0}
+#rdlg .f>.link:not([hidden]){justify-self:start;display:inline-flex;align-items:center;text-decoration:none}
 .stick{position:sticky;bottom:0;display:flex;gap:10px;padding:12px 0 calc(16px + var(--safe));margin-bottom:calc(-20px - var(--safe));z-index:1;background:linear-gradient(#0000,var(--up) 22%)}.stick .main{flex:1;padding:4px 12px}.stick .plain{background:var(--fill2)}
 #cook{width:100%;height:100%;max-width:100%;max-height:100%;margin:0;border-radius:0;background:var(--bg);border-top:var(--top) solid #000}
 #cook[open]{display:flex;flex-direction:column;align-items:center}#cook>*{width:min(680px,100%);padding-inline:20px}
