@@ -110,6 +110,7 @@ main{padding-bottom:calc(var(--nav) + var(--safe) + 96px)}
 .find input{padding-left:48px;border:0;background:light-dark(#fff,#fbf4f2);color:#231a1f;font-size:17px}.find input::placeholder{color:#80625d}
 #rtags{margin:0 -16px 14px;padding:3px 16px}
 #rai{width:100%;margin-bottom:14px;min-height:54px;padding:8px 16px;overflow-wrap:anywhere}#raerr{margin-bottom:14px}
+#rideas h2.s:first-child{margin-top:4px}#rmore{width:100%;background:var(--card);margin-top:10px}#ideas .pr b{font:600 15px/1.2 Figtree,sans-serif;color:var(--soft)}
 #recs{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:12px}
 #recs li{display:grid}
 #recs button{display:grid;grid-template-rows:auto 1fr auto;justify-items:start;align-content:start;text-align:start;border-radius:20px;overflow:hidden;background:var(--card);padding:0 14px 13px;width:100%}

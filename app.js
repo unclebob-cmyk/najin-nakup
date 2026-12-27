@@ -275,16 +275,20 @@ const lines=v=>Array.isArray(v)?v.map(str):[],
 const STOP=new Set('nekaj kaj bi rad rada kuhal kuhala skuhal skuhala skuhati jedel jedla danes jutri recept recepta recepte kosilo vecerjo vecerja za ali in pa se mi me na po iz od brez dobrega dobro hitrega hitro sladkega lahkega zelim hocem prosim'.split(' '));
 const stem=w=>{w=w.replace('piscanec','piscanc');return w.length>4?w.replace(/(ami|emi|ega|emu|em|om|imi|im|jo|ih|a|e|i|o|u)$/,''):w.length>3?w.replace(/[aeiou]$/,''):w};
 const words=s=>norm(s).split(/[^a-z0-9]+/).filter(Boolean);
-function search(q){const T=words(q).filter(w=>w.length>1&&!STOP.has(w)).map(stem).filter(w=>w.length>1);if(!T.length)return all();
+/* Čas v iskanju: "v 30 min", "do pol ure", "v eni uri", "hitro" pomenijo najdaljši čas priprave. */
+const TIME=/\b(?:(?:do|v|pod|najvec|max|cca|okoli) )*(?:(\d+)\s?(?:minut\w*|min|m)\b\.?|(pol ure)\b|(\d+|ena|eni|eno) ur\w*|(uro|uri)\b)/;
+const limit=q=>{const s=norm(q),m=s.match(TIME);return m?{max:m[1]?+m[1]:m[2]?30:m[3]>0?m[3]*60:60,s:s.replace(m[0],' ')}:{max:/\bhitr/.test(s)?30:0,s}};
+function search(q){const {max,s}=limit(q),T=words(s).filter(w=>w.length>1&&!STOP.has(w)).map(stem).filter(w=>w.length>1),A=all().filter(r=>!max||(r.m?r.m<=max:T.length));if(!T.length)return A;
   const hit=(s,t)=>words(s).some(w=>w.replace('piscanec','piscanc').startsWith(t));
-  const S=all().map(r=>{let n=0,c=0;for(const t of T){const v=hit(r.t,t)?5:hit(r.k||'',t)?3:r.s.some(x=>!x.includes('~')&&hit(x,t))?2:0;if(v)c++;n+=v}return{r,n,c}}).filter(x=>x.c);
-  const top=Math.max(0,...S.map(x=>x.c));return S.filter(x=>x.c===top).sort((a,b)=>b.n-a.n).map(x=>x.r)}
+  const S=A.map(r=>{let n=0,c=0,e=0;for(const t of T){const v=hit(r.t,t)?5:hit(r.k||'',t)?3:r.s.some(x=>!x.includes('~')&&hit(x,t))?2:0;if(v)c++;if(v===5)e++;n+=v}return{r,n,c,e}}).filter(x=>x.c).sort((a,b)=>b.c-a.c||b.n-a.n);
+  /* Če je v naslovu vse iskano, je to prava jed; sicer naj bo zadetkov vsaj pet. */
+  const top=S.filter(x=>x.c===S[0].c);return(S.some(x=>x.e===T.length)?top:S.slice(0,Math.max(5,top.length))).map(x=>x.r)}
 const DH={sladko:326,juha:14,test:38,meso:352,brez:112,moji:212};
 const dishPic=(e,r)=>{const t=' '+norm(r.t),g=r.g.split(' ');return setPic(e,DISH.find(([w])=>t.includes(' '+w))?.[1]||PW.find(([w])=>t.includes(' '+w))?.[1]||'fork-and-knife-with-plate',DH[Object.keys(DH).find(k=>g.includes(k))]??262)};
 function drawRecs(){const q=$('rq').value.trim(),L=search(q).filter(r=>!tag||r.g.split(' ').includes(tag));
   sync($('recs'),L.map(r=>({k:r.id,r})),x=>{const li=el('li'),b=el('button');b.append(el('b'),el('span'),el('span','pic'));b.onclick=()=>openRec(x.k);li.append(b);return li},
     (li,{r})=>{const[b,s,q]=li.firstChild.children;dishPic(q,r);li.firstChild.style.setProperty('--h',q.style.getPropertyValue('--h'));b.textContent=r.t;s.textContent=(r.own?'Najin recept':r.m+' min')+', za '+r.p+(r.p===1?' osebo':r.p===2?' osebi':r.p<5?' osebe':' oseb')});
-  drawAi(q);$('norec').hidden=L.length>0;$('norec').querySelector('h2').textContent=q?'Tega recepta še ni v zbirki.':'Tukaj še ni receptov.';$('rweb').hidden=!q;if(q&&AI?.key)$('norec').querySelector('p').textContent='Sestavi ga lahko umetna inteligenca z gumbom zgoraj. Lahko pa ga poiščeš na spletu in prekopiraš sestavine.';$('rweb').href='https://www.google.com/search?q='+encodeURIComponent('recept '+q)}
+  drawAi(q);$('norec').hidden=L.length>0||!$('rideas').hidden;$('norec').querySelector('h2').textContent=q?'Tega recepta še ni v zbirki.':'Tukaj še ni receptov.';$('rweb').hidden=!q;if(q&&AI?.key)$('norec').querySelector('p').textContent='Z gumbom zgoraj ti recepte predlaga umetna inteligenca. Lahko pa ga poiščeš na spletu in prekopiraš sestavine.';$('rweb').href='https://www.google.com/search?q='+encodeURIComponent('recept '+q)}
 $('rq').oninput=()=>{$('raerr').hidden=true;drawRecs()};/* Zaviti oklepaji so nujni: vrnjeni false bi preklical vsako tipko. */
 $('rq').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
 $('rtags').append(...TAGS.map(([v,t])=>{const b=el('button',0,t);b.setAttribute('aria-pressed',v===tag);b.onclick=()=>{tag=v;[...$('rtags').children].forEach(x=>x.setAttribute('aria-pressed',x===b));drawRecs()};return b}));
@@ -347,19 +351,33 @@ $('cook').addEventListener('close',doze);document.addEventListener('visibilitych
 {let x=0,y=0;const c=$('cbody');c.addEventListener('touchstart',e=>{x=e.touches[0].clientX;y=e.touches[0].clientY},{passive:true});c.addEventListener('touchend',e=>{const t=e.changedTouches[0],d=t.clientX-x;if(Math.abs(d)>70&&Math.abs(d)>2*Math.abs(t.clientY-y)&&(d>0||step<STEPS.length-1))turn(d<0?1:-1)},{passive:true})}
 
 /* Umetna inteligenca: recept po želji, če je v config.js vpisan ključ. */
-const AI=window.AI_CONFIG;let thinking=false,wish='',given=[];
-function drawAi(q){$('rai').hidden=!AI?.key||!(q||thinking);$('rai').disabled=thinking;$('rai').textContent=thinking?'Sestavljam recept …':'Sestavi recept: '+q}
-async function askAi(q,again){if(thinking)return;const fail=t=>{if(again&&$('rdlg').open)toast(t);else{$('raerr').textContent=t;$('raerr').hidden=false}};
+const AI=window.AI_CONFIG;let thinking='',busyIdea='',wish='',given=[],ideas=null;const made=new Map();
+function drawAi(q){const I=ideas?.q===norm(q)&&q?ideas:null;
+  $('rai').hidden=!AI?.key||!(q||thinking)||!!I;$('rai').disabled=!!thinking;$('rai').textContent=thinking||'Predlagaj recepte: '+q;
+  $('rideas').hidden=!I;if(!I)return;$('rmore').disabled=!!thinking;$('rmore').textContent=thinking&&!busyIdea?thinking:'Predlagaj še pet';$('rown').hidden=!$('recs').children.length;
+  /* Vsak predlog dobi drugo sličico: najprej po naslovu, nato po opisu. */
+  const used=new Set(),art=x=>{const C=[x.t,x.o].flatMap(v=>{const t=' '+norm(v);return[...DISH,...PW].filter(([w])=>t.includes(' '+w)).map(w=>w[1])}),id=C.find(c=>!used.has(c))||C[0]||'fork-and-knife-with-plate';used.add(id);return id};
+  $('ideas').replaceChildren(...I.L.map(x=>{const li=el('li'),b=el('button'),d=el('span','tx'),p=el('span','pr');d.append(el('b',0,x.t),el('small',0,busyIdea===x.t?'Sestavljam recept …':x.o));p.append(el('b',0,x.m+' min'));b.append(setPic(el('span','pic'),art(x),24),d,p);b.disabled=!!thinking&&busyIdea!==x.t;b.onclick=()=>openIdea(x);li.append(b);return li}))}
+/* Skupni okvir za klice: en naenkrat, razumljive napake. */
+async function askAi(say,fn){if(thinking)return;const inDlg=$('rdlg').open,fail=t=>{if(inDlg&&$('rdlg').open)toast(t);else{$('raerr').textContent=t;$('raerr').hidden=false;$('raerr').scrollIntoView({block:'nearest'})}};
   if(!navigator.onLine)return fail('Za nov recept potrebuješ internet.');
-  if(!again)given=[];wish=q;thinking=true;$('raerr').hidden=true;$('rother').disabled=true;$('rother').textContent=again?'Sestavljam …':'Predlagaj drugačnega';drawAi(q);
-  try{const f=await lib('ai.js','NakupAI'),r=await f(cfg,AI,q.slice(0,200)+(given.length?'\n\nPredlagaj drugačno jed ali izvedbo, kot so bile te: '+given.join(', '):''));
-    const s=lines(r?.s).map(x=>x.trim().slice(0,120)).filter(Boolean).slice(0,40),t=str(r?.t).trim().slice(0,80);
-    if(!t||!s.length)fail('Iz tega ne znam sestaviti recepta. Napiši jed ali sestavine.');
-    else if(again&&!$('rdlg').open);
-    else{given.push(t);showRec({id:'ai',ai:true,t,k:'',g:'',m:Math.max(1,Math.round(+r.m)||30),p:Math.min(30,Math.max(1,Math.round(+r.p)||4)),s,pr:cleanSides(r.pr),d:lines(r.d).map(x=>x.replace(/^\d+[.)]\s+/,'').replaceAll('~','').slice(0,1000)).slice(0,20)})}}
+  thinking=say;$('raerr').hidden=true;$('rother').disabled=true;$('rother').textContent=inDlg?'Sestavljam …':'Predlagaj drugačnega';drawRecs();
+  try{await fn(await lib('ai.js','NakupAI'),fail)}
   catch(e){console.error(e);const m=str(e?.message);fail(/429|402|quota|exhausted|billing|credit/i.test(m)?'Umetna inteligenca je dosegla omejitev porabe. Poskusi pozneje.':/app.?check|recaptcha|401|403/i.test(m)?'Umetna inteligenca je zavrnila dostop. Preveri AI Logic in App Check v Firebase. ('+m.slice(0,160)+')':'Recepta ni bilo mogoče sestaviti. Poskusi znova.')}
-  finally{thinking=false;$('rother').disabled=false;$('rother').textContent='Predlagaj drugačnega';drawAi($('rq').value.trim())}}
-$('rai').onclick=()=>askAi($('rq').value.trim());$('rother').onclick=()=>askAi(wish,true);
+  finally{thinking=busyIdea='';$('rother').disabled=false;$('rother').textContent='Predlagaj drugačnega';drawRecs()}}
+const NOFOOD='Iz tega ne znam sestaviti recepta. Napiši jed ali sestavine.';
+async function compose(f,text){const r=await f(cfg,AI,text),s=lines(r?.s).map(x=>x.trim().slice(0,120)).filter(Boolean).slice(0,40),t=str(r?.t).trim().slice(0,80);
+  return t&&s.length?{id:'ai',ai:true,t,k:'',g:'',m:Math.max(1,Math.round(+r.m)||30),p:Math.min(30,Math.max(1,Math.round(+r.p)||4)),s,pr:cleanSides(r.pr),d:lines(r.d).map(x=>x.replace(/^\d+[.)]\s+/,'').replaceAll('~','').slice(0,1000)).slice(0,20)}:null}
+/* Splošna želja da pet predlogov, točno imenovana jed pa takoj recept. */
+const askIdeas=(q,more)=>askAi(more?'Iščem še pet …':'Iščem predloge …',async(f,fail)=>{const old=more?ideas:{L:[]},have=[...old.L.map(x=>x.t),...search(q).slice(0,12).map(r=>r.t)],r=await f.ideas(cfg,AI,q.slice(0,200),have);
+  const seen=new Set(old.L.map(x=>key(x.t))),L=(Array.isArray(r?.l)?r.l:[]).map(x=>({t:str(x?.t).trim().slice(0,80),m:Math.max(1,Math.round(+x?.m)||30),o:str(x?.o).trim().slice(0,140)})).filter(x=>x.t&&!seen.has(key(x.t))&&seen.add(key(x.t))).slice(0,5);
+  if(L.length){ideas={q:norm(q),w:q,L:[...old.L,...L]};return}
+  if(more)return fail('Drugih predlogov trenutno ni.');if(!r?.x)return fail(NOFOOD);
+  thinking='Sestavljam recept …';drawRecs();const c=await compose(f,q.slice(0,200));if(!c)return fail(NOFOOD);wish=q;given=[c.t];if(document.body.dataset.tab==='rec'&&!document.querySelector('dialog[open]'))showRec(c)});
+function openIdea(x){const w=ideas.w,k=norm(w)+'|'+x.t,show=c=>{wish=w;given=ideas.L.map(y=>y.t);showRec(c)};if(thinking)return;if(made.has(k))return show(made.get(k));busyIdea=x.t;
+  askAi('Sestavljam recept …',async(f,fail)=>{const c=await compose(f,'Jed: '+x.t+' ('+x.o+'). Priprava naj traja največ '+x.m+' minut. Upoštevaj tudi prvotno željo: '+w.slice(0,200));if(!c)return fail('Tega recepta ni bilo mogoče sestaviti. Izberi drugega.');made.set(k,c);if(document.body.dataset.tab==='rec'&&!document.querySelector('dialog[open]'))show(c)})}
+$('rai').onclick=()=>askIdeas($('rq').value.trim());$('rmore').onclick=()=>askIdeas(ideas.w,true);
+$('rother').onclick=()=>askAi('Sestavljam recept …',async(f,fail)=>{const c=await compose(f,wish.slice(0,200)+'\n\nPredlagaj drugačno jed ali izvedbo, kot so bile te: '+given.join(', '));if(!c)return fail(NOFOOD);given.push(c.t);if($('rdlg').open)showRec(c)});
 $('rsave').onclick=async()=>{const c=cur,id='recipe-'+uid(),b=$('rsave');b.disabled=true;
   if(await save(id,()=>db.doc('meta/'+id).set({t:c.t,p:c.p,s:c.s,d:c.d,pr:c.pr||[],url:'',at:Date.now()}))){if(cur===c)b.textContent='Shranjeno'}else b.disabled=false};
 

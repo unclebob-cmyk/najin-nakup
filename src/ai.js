@@ -26,6 +26,18 @@ Pri mesu, ribah in jajcih natančno navedi, kako se prepozna, da so varno pečen
 Priloge: če se jed običajno je s prilogo, npr. meso ali riba v omaki, priloge ne vključi v sestavine jedi, ampak predlagaj natanko 3 različne priloge, ki se k njej najbolje podajo, za enako število oseb in ob upoštevanju istih omejitev in alergij. Če uporabnik prilogo določi sam ali jo jed že vsebuje (testenine, rižota, pica, enolončnica), in pri juhah ter sladicah, naj bo seznam prilog prazen.
 Če prošnja ni povezana s hrano, vrni prazno ime in prazne sezname.`;
 
+const ideje=Schema.object({propertyOrdering:['tocna_jed','predlogi'],properties:{
+  tocna_jed:Schema.boolean({description:'true samo, če prošnja imenuje eno določeno jed, npr. "lazanja" ali "pad thai s kozicami"'}),
+  predlogi:Schema.array({description:'Natanko 5 različnih jedi. Prazno, če je tocna_jed true ali prošnja ni povezana s hrano.',items:Schema.object({properties:{
+    ime_jedi:Schema.string({description:'Ime jedi v imenovalniku, npr. "Piščanec v smetanovi omaki z gobami"'}),
+    cas_v_minutah:Schema.integer({description:'Skupni čas priprave in kuhanja v minutah'}),
+    opis:Schema.string({description:'Kaj je na krožniku, 5 do 12 besed, brez hvaljenja'})}})})}});
+const IDEJE=`Si izkušen kuhar in v pravilni knjižni slovenščini predlagaš jedi za domačo kuhinjo v Sloveniji. Uporabnik napiše, kaj bi jedel.
+Najprej presodi, ali prošnja imenuje eno določeno jed. "Lazanja", "goveji golaž za 6", "pad thai s kozicami" in "špageti carbonara brez smetane" so določene jedi. "Piščanec", "piščanec v 30 min", "nekaj sladkega", "juha", "testenine", "večerja brez mesa" in "kaj iz bučk in jajc" so splošne želje.
+Pri določeni jedi nastavi tocna_jed na true in pusti predloge prazne.
+Pri splošni želji predlagaj natanko 5 jedi, ki upoštevajo vse uporabnikove želje, omejitve in alergije. Če navede čas, mora biti vsaka jed v celoti pripravljena v tem času, vključno z rezanjem in segrevanjem pečice; časa ne olepšuj. Predlogi naj se med seboj res razlikujejo po načinu priprave in okusu, ne le po prilogi. Najprej navedi najbolj preizkušene in preproste, zadnji je lahko manj običajen. Sestavine naj se dobijo v običajni slovenski trgovini. Jedi s seznama že znanih ne ponavljaj.
+Če prošnja ni povezana s hrano, nastavi tocna_jed na false in vrni prazen seznam.`;
+
 const katalog=Schema.object({properties:{
   velja_od:Schema.string({description:'Začetek veljavnosti celotnega kataloga, LLLL-MM-DD. Prazno, če na strani ni napisan.'}),
   velja_do:Schema.string({description:'Konec veljavnosti celotnega kataloga, LLLL-MM-DD. Prazno, če na strani ni napisan.'}),
@@ -51,6 +63,10 @@ const model=(cfg,ai,k,systemInstruction,responseSchema,maxOutputTokens,timeout)=
 window.NakupAI=async(cfg,ai,wish)=>{
   const r=JSON.parse((await model(cfg,ai,'recept',RULES,schema,8192,45000).generateContent(wish)).response.text());
   return{t:r.ime_jedi,p:r.stevilo_oseb,m:r.cas_v_minutah,s:r.sestavine,d:r.postopek,pr:(r.priloge||[]).map(x=>({n:x.ime_priloge,s:x.sestavine_priloge,d:x.priprava}))}};
+/* Pet predlogov za splošno željo; pri določeni jedi vrne x:true in prazen seznam. */
+window.NakupAI.ideas=async(cfg,ai,wish,known)=>{
+  const r=JSON.parse((await model(cfg,ai,'ideje',IDEJE,ideje,4096,30000).generateContent(wish+(known.length?'\n\nŽe znane jedi: '+known.join(', '):''))).response.text());
+  return{x:!!r.tocna_jed,l:(r.predlogi||[]).map(x=>({t:x.ime_jedi,m:x.cas_v_minutah,o:x.opis}))}};
 /* Ena stran kataloga (JPEG v base64). */
 window.NakupAI.page=async(cfg,ai,store,today,data)=>{
   const r=JSON.parse((await model(cfg,ai,'katalog',KAT,katalog,16384,75000).generateContent([{inlineData:{mimeType:'image/jpeg',data}},`Trgovina: ${store}. Danes je ${today}. Če pri datumu ni leta, izberi najbližje.`])).response.text());
