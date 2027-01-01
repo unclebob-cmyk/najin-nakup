@@ -19,25 +19,45 @@ Starejše datoteke .doc in .ppt najprej odpri v Wordu ali PowerPointu in jih shr
 2. Razširi preneseni zip in zaženi program.
    - **Windows** ob prvem zagonu opozori, da programa ne pozna, ker ni plačljivo podpisan. Klikni **Več informacij** in **Vseeno zaženi**.
    - **Mac:** program povleci med aplikacije in ga odpri. Ko ga sistem zavrne, pojdi v **Sistemske nastavitve → Zasebnost in varnost** in klikni **Vseeno odpri**.
-3. V programu odpri **Nastavitve** in prilepi ključ za Claude API. Ustvariš ga na [platform.claude.com](https://platform.claude.com/settings/keys), kjer naložiš tudi dobroimetje. Naročnina na aplikacijo Claude tega ne vključuje.
+3. Na prvi strani programa prilepi ključ za Claude API. Ustvariš ga na [platform.claude.com](https://platform.claude.com/settings/keys), kjer naložiš tudi dobroimetje. Naročnina na aplikacijo Claude tega ne vključuje.
 
 ## Uporaba
 
-1. Datoteke povleci v okno. Pokaže se ocena stroška.
-2. Klikni **Prevedi**. Program najprej poišče strokovne izraze in predlaga slovenske ustreznice. Popravi jih, ker se bodo tako uporabljali v celem dokumentu. Izraze, ki jih želiš vedno prevajati enako, shrani v **Slovarček**.
-3. Prevod se shrani ob izvirnik z dodatkom »(slovensko)«. Izvirnik ostane nespremenjen.
-4. **Primerjaj z izvirnikom** odpre stran z angleškim in slovenskim besedilom drug ob drugem. Označeni so odstavki, ki jih je treba preveriti: kjer se ne ujemajo številke, kjer prevod morda ni v slovenščini ali je precej krajši od izvirnika. Tak odstavek program najprej sam prevede še enkrat.
-5. Če pozneje popraviš slovarček ali navodila, klikni **Prevedi znova**. Plačaš samo odstavke, ki jih sprememba zadeva.
+Program ima štiri zavihke.
 
-Strojni prevod pred objavo ali strokovno rabo vedno preglej, posebej odmerke, številke in pravne izraze.
+**Dokumenti**
+
+1. Datoteke povleci v okno, izberi področje in klikni **Prevedi**. Pred tem vidiš oceno stroška.
+2. Prevod se shrani ob izvirnik z dodatkom »(slovensko)«. Izvirnik ostane nespremenjen.
+3. **Preglej in popravi** odpre okno z izvirnikom in prevodom drug ob drugem. Odstavki, pri katerih se ne ujemajo številke, prevod morda ni v slovenščini ali je precej krajši od izvirnika, so zbrani pod **Za preverjanje**. Besedilo popraviš kar v oknu, odstavek lahko pustiš prevesti drugače (npr. »krajše povedi«) ali zamenjaš izraz v celem dokumentu. Z **Vpiši popravke v dokument** se popravki zapišejo v prevedeno datoteko.
+
+Prevedeni dokumenti ostanejo na seznamu tudi po zaprtju programa. Če pred prevodom želiš potrditi strokovne izraze, obkljukaj **Pred prevodom mi pokaži strokovne izraze**.
+
+**Besedilo:** prevod krajšega besedila, ki ga prilepiš, na primer povzetka ali vprašanja iz vprašalnika.
+
+**Izrazi:** vgrajeni izrazi za psihologijo in tvoj slovarček. Če izraz v tabeli popraviš, se shrani v tvoj slovarček in ima od takrat prednost. Seznam lahko uvoziš iz Excela (shranjen kot CSV).
+
+**Nastavitve:** ključ, model, dodatna navodila za prevod, mapa za prevode.
 
 Če se prevajanje prekine, klikni Prevedi še enkrat. Že prevedeni odstavki so shranjeni in se ne plačajo znova.
+
+## Od kod prevodi in izrazi
+
+Prevaja Claude. Program ne išče po spletu in ne uporablja podatkovnih zbirk prevodov. Da so prevodi primerni za psihologijo, mu z vsakim besedilom pošlje še:
+
+- **tvoj slovarček**, ki ima vedno prednost;
+- **vgrajene izraze** ([psihologija.csv](prevajalnik/podatki/psihologija.csv)), ki se pojavijo v besedilu. Pri izrazih s stolpcem `vir` je naveden slovenski članek ali zaključno delo, ki izraz uporablja. Drugi so sestavljeni po splošnem znanju in niso preverjeni v viru;
+- **pravila zapisa**: navedbe v slovenski obliki (Smith in Jones, 2019; Smith idr., 2019), decimalna vejica, nespremenjeni statistični simboli, izvirno ime vprašalnika v oklepaju.
+
+Seznam literature ostane v izvirniku. Prevedeno ime ali postavka vprašalnika ni uradna slovenska priredba, zato pred uporabo preveri, ali ta obstaja.
+
+Strojni prevod pred objavo ali strokovno rabo vedno preglej, posebej številke, diagnoze in odmerke.
 
 ## Strošek in zasebnost
 
 - Plačaš porabo pri Claudu. Groba ocena za knjigo s 300 stranmi je od 5 do 12 dolarjev z modelom Opus 5.6 in približno pol manj s Sonnet 5.6. Program po prvih prevodih ceno ocenjuje po dejanski porabi.
-- Besedilo dokumentov se pošlje podjetju Anthropic. Opus 5.6 zahteva 30-dnevno hrambo zahtev. Pri zaupnih dokumentih preveri, ali jih smeš poslati.
-- Ključ je v Upravitelju poverilnic (Windows) oziroma Verigi ključev (Mac). Slovarček in spomin prevodov sta samo na tvojem računalniku.
+- Besedilo dokumentov se pošlje podjetju Anthropic. Opus 5.6 zahteva 30-dnevno hrambo zahtev. Iz kliničnih poročil in zapisov pogovorov pred prevodom odstrani podatke, po katerih bi se dalo osebo prepoznati.
+- Ključ je v Upravitelju poverilnic (Windows) oziroma Verigi ključev (Mac). Slovarček, popravki in prevedeni odstavki so samo na tvojem računalniku.
 
 ## Za razvoj
 
@@ -54,8 +74,10 @@ Brez ključa v nastavitvah program uporabi prijavo iz okolja: `ant auth login` a
 
 - `prevajalnik/segment.py`: odstavek kot besedilo z oznakami `<g1>…</g1>` (oblika) in `<x1/>` (slika, opomba, enačba) ter njihovo preverjanje
 - `prevajalnik/formati/`: branje in zapisovanje datotek
-- `prevajalnik/prevod.py`: potek prevajanja, svežnji, spomin, primerjava z izvirnikom
+- `prevajalnik/prevod.py`: potek prevajanja, svežnji in spomin
+- `prevajalnik/delo.py`: shranjen prevod, popravki in vpis v datoteko
+- `prevajalnik/stroka.py`, `prevajalnik/podatki/`: področja, pravila in vgrajeni izrazi
 - `prevajalnik/claude.py`: navodila za model, klici in napake; tu so tudi cene modelov
-- `prevajalnik/gui.py`: okno programa
+- `prevajalnik/gui.py`, `okno_pregled.py`, `gradniki.py`, `delavci.py`: glavno okno, okno za pregled, videz in delo v ozadju
 
 PDF bere in zapisuje [PyMuPDF](https://pymupdf.readthedocs.io) (licenca AGPL 3.0). Če bi program delil naprej, mora biti zraven tudi izvorna koda.

@@ -91,3 +91,9 @@ def test_literatura_v_pdf_z_visecim_zamikom(tmp_path):
     dok = odpri(pdf(tmp_path / "a.pdf", [[((60, 60, 300, 700), telo)]]))
     assert dok.literatura == 4 and [s.vir for s in dok.segmenti] == [False] + [True] * 4 + [False] * 2
     assert [s.besedilo[:8] for s in dok.segmenti[1:5]] == ["Neff, K.", "Spitzer,", "American", "Connor, "]
+
+
+def test_preverjeni_izrazi_imajo_naslov_vira():
+    viri = stroka.viri()
+    assert len(viri) > 50 and all(v.startswith(("http://", "https://")) for v in viri.values())
+    assert set(viri) <= {en for en, _ in stroka.vgrajeni("psihologija")}

@@ -22,7 +22,7 @@ from .gradniki import (
 from .okno_pregled import PregledOkno
 from .prevod import Moznosti, oceni, prevedi_besedilo
 from .shramba import Nastavitve, Slovarcek, Spomin, mapa_podatkov, preberi_kljuc, shrani_kljuc
-from .stroka import PODROCJA, je_psihologija, vgrajeni
+from .stroka import PODROCJA, je_psihologija, vgrajeni, viri
 
 log = logging.getLogger(__name__)
 DOKUMENTI, BESEDILO, IZRAZI, NASTAVITVE = range(4)
@@ -62,6 +62,11 @@ class PoljePodrocja(QComboBox):
         return self.itemData(i) if i >= 0 else besedilo
 
 
+def oznaci(izrazi) -> list[tuple[str, str, str]]:
+    """Vgrajenim izrazom doda oznako, ali je izraz preverjen v slovenskem viru."""
+    return [(en, sl, "preverjen" if en in viri() else "vgrajen") for en, sl in izrazi]
+
+
 class TabelaIzrazov(QTableWidget):
     """Angleški izraz, slovenski izraz in od kod je."""
 
@@ -91,6 +96,8 @@ class TabelaIzrazov(QTableWidget):
         self.setItem(v, 0, QTableWidgetItem(en))
         self.setItem(v, 1, QTableWidgetItem(sl))
         celica = QTableWidgetItem(vir)
+        if vir == "preverjen":
+            celica.setToolTip(f"Tako ga uporablja: {viri().get(en, '')}")
         celica.setFlags(Qt.ItemIsSelectable | Qt.ItemIsEnabled)
         celica.setForeground(self.palette().placeholderText())
         self.setItem(v, 2, celica)
@@ -128,7 +135,7 @@ class IzraziPredPrevodom(QDialog):
         v.addWidget(napis(f"Tako bodo prevedeni ključni izrazi v datoteki »{ime}«." + (f" Področje: {podrocje}." if podrocje else "") +
                           " Popravi, kar ni prav (dvoklik na celico), in izbriši, česar ne potrebuješ.", "tiho"))
         self.prej = {en: sl for en, sl in strokovni}
-        self.tabela = TabelaIzrazov([(en, sl, "predlog") for en, sl in predlogi] + [(en, sl, "psihologija") for en, sl in strokovni])
+        self.tabela = TabelaIzrazov([(en, sl, "predlog") for en, sl in predlogi] + oznaci(strokovni))
         v.addWidget(self.tabela, 1)
         vrsta = QHBoxLayout()
         vrsta.addWidget(gumb("Dodaj izraz", self.tabela.dodaj))
@@ -184,6 +191,7 @@ class Okno(QMainWindow):
         self.podrocja: list[PoljePodrocja] = []
         self.zavihki = QTabWidget()
         self.zavihki.setDocumentMode(True)
+        self.zavihki.tabBar().setDrawBase(False)
         for vsebina, ime in ((self._dokumenti(), "Dokumenti"), (self._besedilo(), "Besedilo"), (self._izrazi(), "Izrazi"), (self._nastavitve(), "Nastavitve")):
             self.zavihki.addTab(vsebina, ime)
         self.setCentralWidget(self.zavihki)
@@ -609,10 +617,11 @@ class Okno(QMainWindow):
             return
         moji = {en.lower() for en, _ in self.slovarcek.izrazi}
         vgrajenih = vgrajeni(self.n["stroka"])
-        vsi = [(en, sl, "moj slovarček") for en, sl in self.slovarcek.izrazi] + [(en, sl, "psihologija") for en, sl in vgrajenih if en.lower() not in moji]
+        vsi = [(en, sl, "moj slovarček") for en, sl in self.slovarcek.izrazi] + oznaci(i for i in vgrajenih if i[0].lower() not in moji)
         self.tabela.napolni(sorted(vsi, key=lambda i: i[0].lower()))
         self.opis_izrazov.setText(
-            f"Za psihologijo je vgrajenih {len(vgrajenih)} izrazov. Če kakšnega prevajaš drugače, ga popravi kar v tabeli (dvoklik). Tvoji izrazi imajo vedno prednost."
+            f"Za psihologijo je vgrajenih {len(vgrajenih)} izrazov. Pri oznaki »preverjen« je izraz potrjen v slovenskem članku ali zaključnem delu. "
+            "Če kakšnega prevajaš drugače, ga popravi kar v tabeli (dvoklik). Tvoji izrazi imajo vedno prednost."
             if je_psihologija(self.n["stroka"]) else "Izrazi, ki jih želiš vedno prevajati enako. Upoštevajo se pri vsakem dokumentu, v katerem se pojavijo.")
         self._filtriraj_izraze()
         self._osvezi_izbris()

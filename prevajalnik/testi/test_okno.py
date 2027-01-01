@@ -152,12 +152,12 @@ def test_izrazi_popravek_vgrajenega(o):
     najdi = lambda en: next(v for v in range(t.rowCount()) if t.izraz(v)[0] == en)
     o.okno.iskanje.setText("resilience")
     v = najdi("resilience")
-    assert not t.isRowHidden(v) and t.isRowHidden(najdi("anxiety")) and t.item(v, 2).text() == "psihologija"
+    assert not t.isRowHidden(v) and t.isRowHidden(najdi("anxiety")) and t.item(v, 2).text() == "preverjen"
     t.item(v, 1).setText("prožnost")
     assert Slovarcek().izrazi == [("resilience", "prožnost")] and t.item(v, 2).text() == "moj slovarček"
     t.selectRow(v)
     o.okno._brisi_izraze()
-    assert Slovarcek().izrazi == [] and t.item(najdi("resilience"), 2).text() == "psihologija"
+    assert Slovarcek().izrazi == [] and t.item(najdi("resilience"), 2).text() == "preverjen"
     stevilo = t.rowCount()
     o.okno.podrocja[0].setEditText("pravo")
     assert t.rowCount() == 0 < stevilo and o.okno.podrocja[1].podrocje() == o.okno.n["stroka"] == "pravo"

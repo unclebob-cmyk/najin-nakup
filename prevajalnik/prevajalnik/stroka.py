@@ -44,3 +44,8 @@ def _psihologija() -> tuple[tuple[str, str, str], ...]:
 def vgrajeni(podrocje: str) -> list[tuple[str, str]]:
     """Izrazi stroke (angleško, slovensko), ki so del programa."""
     return [(en, sl) for en, sl, _ in _psihologija()] if je_psihologija(podrocje) else []
+
+
+def viri() -> dict[str, str]:
+    """Kje je bil vgrajeni izraz preverjen: angleški izraz in naslov članka ali zaključnega dela."""
+    return {en: vir for en, _, vir in _psihologija() if vir}
