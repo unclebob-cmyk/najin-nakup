@@ -11,6 +11,7 @@ from pathlib import Path
 from lxml import etree
 
 from ..segment import Segment, je_za_prevod, popravi, razcleni
+from ..stevilke import v_tabeli
 from . import NapakaDatoteke, prosta_pot
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -417,6 +418,7 @@ class Office:
         self.drevesa: dict[str, etree._ElementTree] = {}
         self.odstavki: list[Odstavek] = []
         self.oznake: list[tuple[etree._Element, Segment]] = []
+        self.stevilke: list[tuple[etree._Element, str]] = []
         for ime, mesto in (self._deli_word() if vrsta == "word" else self._deli_ppt()):
             self._preberi(ime, mesto)
         self.segmenti = [o.segment for o in self.odstavki] + [s for _, s in self.oznake]
@@ -469,6 +471,7 @@ class Office:
             self.opozorila.append(f"Dela »{mesto}« ni bilo mogoče prebrati, zato je ostal v angleščini.")
             return
         self.drevesa[ime] = koren
+        za_prevod = set()
         for p in koren.iter(W + "p", A + "p"):
             je_w = p.tag == W + "p"
             if not je_w and mesto == "Predloga" and self._ograda(p) is not None:
@@ -481,9 +484,41 @@ class Office:
             o = Odstavek(p, WordOdstavek if je_w else RisbaOdstavek, self._vrsta(p, mesto), mesto)
             if o.segment:
                 self.odstavki.append(o)
+                za_prevod.add(p)
+        for tabela in koren.iter(W + "tbl", A + "tbl"):
+            self._stevilke(tabela, za_prevod)
         for v in koren.iterfind(f".//{C}strCache/{C}pt/{C}v"):
             if v.text and je_za_prevod(v.text):
                 self.oznake.append((v, Segment(v.text.strip(), "chart label", mesto)))
+
+    def _stevilke(self, tabela, za_prevod):
+        """Celice, v katerih so samo številke: zapomnimo si, kateri deli besedila dobijo slovenska ločila."""
+        ns = W if tabela.tag == W + "tbl" else A
+        vrstice, mesta = [], {}
+        for v in tabela.iter(ns + "tr"):
+            if next(v.iterancestors(ns + "tbl")) is not tabela:
+                continue                # vgnezdena tabela pride na vrsto posebej
+            odstavki = [[p for p in c.iter(ns + "p") if next(p.iterancestors(ns + "tc")) is c]
+                        for c in v.iter(ns + "tc") if next(c.iterancestors(ns + "tr")) is v]
+            for n in range(max(map(len, odstavki), default=0)):
+                vrstica = []
+                for celica in odstavki:
+                    deli = self._besedilo(celica[n]) if n < len(celica) and celica[n] not in za_prevod else []
+                    mesta[len(vrstice), len(vrstica)] = deli
+                    vrstica.append("".join(d for _, d in deli))
+                vrstice.append(vrstica)
+        for mesto, novo in v_tabeli(vrstice).items():
+            for el, staro in mesta[mesto]:
+                if el is not None and novo[:len(staro)] != staro:
+                    self.stevilke.append((el, novo[:len(staro)]))
+                novo = novo[len(staro):]
+
+    @staticmethod
+    def _besedilo(p) -> list[tuple]:
+        """(element, besedilo); slike, tabulatorji in prelomi so presledek brez elementa."""
+        if p.tag == W + "p":
+            return [(a.el if a.el.tag == W + "t" else None, a.besedilo) if a.vrsta == "t" else (None, " ") for a in WordOdstavek.atomi(p)]
+        return [(el.find(A + "t"), el.findtext(A + "t") or "") if el.tag == A + "r" else (None, " ") for el in p]
 
     @staticmethod
     def _ograda(p):
@@ -521,6 +556,8 @@ class Office:
                 d[0] += len(o.segment.besedilo)
                 d[1] += len(o.segment.prevod)
             o.zapisi()
+        for el, novo in self.stevilke:
+            el.text = novo
         for v, s in self.oznake:
             if s.prevod is not None:
                 v.text = s.prevod

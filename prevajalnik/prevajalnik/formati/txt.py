@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from ..segment import Segment, je_za_prevod
+from ..stevilke import v_tabeli
 from . import prosta_pot
 
 
@@ -37,6 +38,19 @@ class Txt:
         for i, del_ in enumerate(self._deli):
             if je_za_prevod(del_):
                 self._mesta[i] = Segment(re.sub(r"\s*\n\s*", " ", del_.strip()))
+        # Zaporedne vrstice s samimi številkami so stolpec ali del tabele. Številka sama zase je lahko številka poglavja.
+        skupina: list[int] = []
+        for i, del_ in enumerate(self._deli + ["konec"]):
+            if i < len(self._deli) and i not in self._mesta:
+                skupina += [i] * bool(del_.strip())
+                continue
+            celice = [re.split(r"(\t| {2,}|\|)", self._deli[n]) for n in skupina]
+            if sum(map(len, celice)) > 1:
+                for (v, s), novo in v_tabeli(celice).items():
+                    celice[v][s] = novo
+                for n, c in zip(skupina, celice):
+                    self._deli[n] = "".join(c)
+            skupina = []
         self.segmenti = list(self._mesta.values())
         self.opozorila: list[str] = []
 

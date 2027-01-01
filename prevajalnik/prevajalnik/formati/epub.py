@@ -12,6 +12,7 @@ from urllib.parse import unquote
 from lxml import etree
 
 from ..segment import Segment, je_za_prevod, popravi, razcleni
+from ..stevilke import v_tabeli
 from . import NapakaDatoteke, prosta_pot
 
 XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
@@ -37,6 +38,8 @@ class Epub:
         self.pot = pot
         self.opozorila: list[str] = []
         self.odseki: list[tuple] = []       # (segment, funkcija za zapis)
+        self.celice: dict = {}              # odstavki v celicah tabel, ki ne gredo v prevod: {celica: [[(element, "text" ali "tail"), …], …]}
+        self.stevilke: list[tuple] = []     # (element, "text" ali "tail", nov zapis)
         try:
             self.zip = zipfile.ZipFile(io.BytesIO(pot.read_bytes()))      # izvirnika ne držimo odprtega, sicer ga Windows zaklene
             vsebnik = self._xml("META-INF/container.xml")
@@ -83,6 +86,9 @@ class Epub:
                     self._dodaj_golo(el, "page title", f"Del {poglavje}")
                 if _ime(el) == "body":
                     self._blok(el, f"Del {poglavje}")
+            for el in koren.iter():
+                if _ime(el) == "table":
+                    self._stevilke(el)
         self.segmenti = [s for s, _ in self.odseki]
         self.opis = f"knjiga, delov: {poglavje}"
 
@@ -152,6 +158,8 @@ class Epub:
             ovoj.append(int(m[1]))
             besedilo = m[2].strip()
         if not je_za_prevod(besedilo):
+            if (celica := self._prednik(stars, "td", "th")) is not None:
+                self.celice.setdefault(celica, []).append(self._mesta(stars, prej, skupina))
             return
         ime = _ime(stars)
         vrsta = "heading" if re.fullmatch(r"h[1-6]", ime) else {"td": "table cell", "th": "table cell", "li": "list item",
@@ -203,7 +211,55 @@ class Epub:
 
         self.odseki.append((segment, zapisi))
 
+    @staticmethod
+    def _prednik(el, *imena):
+        while el is not None and _ime(el) not in imena:
+            el = el.getparent()
+        return el
+
+    @staticmethod
+    def _mesta(stars, prej, skupina) -> list[tuple]:
+        """Kje v drevesu je besedilo skupine: [(element, "text" ali "tail")]; neprevedljivi deli so None."""
+        mesta = []
+
+        def pojdi(el):
+            if _ime(el) in MEDVRSTICNI:
+                mesta.append((el, "text"))
+                for o in el:
+                    pojdi(o)
+                    mesta.append((o, "tail"))
+            else:
+                mesta.append(None)
+        if skupina and isinstance(skupina[0], str):
+            mesta.append((stars, "text") if prej is None else (prej, "tail"))
+        for d in skupina:
+            if not isinstance(d, str):
+                pojdi(d)
+                mesta.append((d, "tail"))
+        return mesta
+
+    def _stevilke(self, tabela):
+        """Celice, v katerih so samo številke, dobijo slovenska ločila."""
+        vrstice, mesta = [], {}
+        besedilo = lambda m: " " if m is None else getattr(*m) or ""
+        for v in tabela.iter():
+            if _ime(v) != "tr" or self._prednik(v, "table") is not tabela:
+                continue
+            celice = [self.celice.get(c, []) for c in v if _ime(c) in ("td", "th")]
+            for n in range(max(map(len, celice), default=0)):
+                for j, c in enumerate(celice):
+                    mesta[len(vrstice), j] = c[n] if n < len(c) else []
+                vrstice.append(["".join(map(besedilo, mesta[len(vrstice), j])) for j in range(len(celice))])
+        for mesto, novo in v_tabeli(vrstice).items():
+            for m in mesta[mesto]:
+                staro = besedilo(m)
+                if m is not None and novo[:len(staro)] != staro:
+                    self.stevilke.append((*m, novo[:len(staro)]))
+                novo = novo[len(staro):]
+
     def shrani(self, mapa: Path, ime: str) -> list[Path]:
+        for el, kje, novo in self.stevilke:
+            setattr(el, kje, novo)
         for segment, zapisi in self.odseki:
             if segment.prevod is not None:
                 zapisi(segment.prevod)

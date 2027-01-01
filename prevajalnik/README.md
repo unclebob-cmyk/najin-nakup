@@ -11,6 +11,8 @@ Program za računalnik (Windows in Mac), ki strokovna besedila prevaja iz angle�
 | Knjiga EPUB | EPUB, skupaj s kazalom. Knjig z zaščito DRM ni mogoče prevesti. |
 | TXT | TXT |
 
+Številke v tabelah dobijo slovenski zapis (18.42 → 18,42; 1,204 → 1.204). To naredi program sam, zato ne šteje v porabo. Oštevilčenje (1.1, 1.2), datumi, številke na slikah in ob oseh grafov ostanejo, kakršni so.
+
 Starejše datoteke .doc in .ppt najprej odpri v Wordu ali PowerPointu in jih shrani kot .docx ali .pptx. Knjige .mobi in .azw3 pretvori v EPUB s programom Calibre.
 
 ## Namestitev

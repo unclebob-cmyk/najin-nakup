@@ -120,7 +120,8 @@ def v_word(pdf, pot: Path) -> Path:
             dodaj_sken(pdf.sken_bloki[stran.number])
             continue
         odst = [o for o in odst if not o.noga]
-        predmeti = _tabele(stran) + _slike(stran)
+        pokoncna = pdf.pokoncna(stran)
+        predmeti = _tabele(pokoncna) + _slike(pokoncna)
         zasedeno = [r for r, _, _ in predmeti]
         prosti = [o for o in odst if not any(_v(o.bbox, r) for r in zasedeno)]
         mesta: dict[int, list] = {}
