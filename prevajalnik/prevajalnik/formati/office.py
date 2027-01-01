@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import io
 import posixpath
 import re
 import zipfile
@@ -405,10 +406,12 @@ class Office:
         self.pot, self.vrsta = pot, vrsta
         self.opozorila: list[str] = []
         try:
-            self.zip = zipfile.ZipFile(pot)
+            self.zip = zipfile.ZipFile(io.BytesIO(pot.read_bytes()))      # izvirnika ne držimo odprtega, sicer ga Windows zaklene
             self.imena = self.zip.namelist()
             glavni = "word/document.xml" if vrsta == "word" else "ppt/presentation.xml"
-            self.zip.getinfo(glavni)
+            if b"purl.oclc.org/ooxml" in self.zip.read(glavni):
+                raise NapakaDatoteke("Datoteka je shranjena v obliki »Strict Open XML«. Odpri jo in jo shrani kot običajen "
+                                     + ("Wordov dokument (.docx)." if vrsta == "word" else "PowerPoint (.pptx)."))
         except (zipfile.BadZipFile, KeyError) as e:
             raise NapakaDatoteke("Datoteke ni mogoče prebrati. Morda je poškodovana ali zaščitena z geslom.") from e
         self.drevesa: dict[str, etree._ElementTree] = {}
@@ -532,12 +535,25 @@ class Office:
                     podatki = self._v_bajte(self.drevesa[info.filename])
                 elif info.filename == "word/styles.xml":
                     koren = self._xml(info.filename)
-                    for el in koren.iter(W + "lang"):
-                        if el.get(W + "val"):
-                            el.set(W + "val", "sl-SI")
+                    self._jezik_slogov(koren)
                     podatki = self._v_bajte(koren)
                 izhod.writestr(info.filename, podatki)
         return [pot]
+
+    @staticmethod
+    def _jezik_slogov(koren):
+        """Word naj črkovanje in deljenje besed preverja v slovenščini."""
+        for el in koren.iter(W + "lang"):
+            if el.get(W + "val"):
+                el.set(W + "val", "sl-SI")
+        mesto = koren
+        for ime in ("docDefaults", "rPrDefault", "rPr", "lang"):
+            nov = mesto.find(W + ime)
+            if nov is None:
+                nov = etree.Element(W + ime)
+                mesto.append(nov) if ime == "lang" else mesto.insert(0, nov)
+            mesto = nov
+        mesto.set(W + "val", "sl-SI")
 
     @staticmethod
     def _v_bajte(koren):

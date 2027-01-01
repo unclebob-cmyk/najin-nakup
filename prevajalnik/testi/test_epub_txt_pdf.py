@@ -6,7 +6,7 @@ import pymupdf
 import pytest
 
 from prevajalnik.formati import NapakaDatoteke, odpri
-from prevajalnik.samotest import NadomestniMotor
+from pomoc import Motor
 
 VSEBNIK = ('<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles>'
            '<rootfile full-path="OPS/c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
@@ -30,7 +30,7 @@ def epub(pot, **dodatno):
 
 
 def test_epub(tmp_path, prevedi):
-    r, motor = prevedi(epub(tmp_path / "a.epub"), NadomestniMotor(lambda t: t.upper().replace("<G", "<g").replace("</G", "</g").replace("<X", "<x")))
+    r, motor = prevedi(epub(tmp_path / "a.epub"), Motor(lambda t: t.upper().replace("<G", "<g").replace("</G", "</g").replace("<X", "<x")))
     poslano = [o["text"] for k in motor.klici for o in k[0]]
     assert "The <g1>acute</g1> phase<g2><g3>1</g3></g2> lasts<x1/>two days." in poslano
     assert "Whole item is bold" in poslano and "code stays here" not in poslano
@@ -113,7 +113,7 @@ def test_slikovna_platnica_ne_spremeni_knjige_v_word(tmp_path, prevedi):
     knjiga.insert_pdf(strani, from_page=1)
     knjiga.save(tmp_path / "a.pdf")
     r, _ = prevedi(tmp_path / "a.pdf")
-    assert r.datoteke[0].suffix == ".pdf" and "Strani 1 so slike" in r.opozorila[0]
+    assert r.datoteke[0].suffix == ".pdf" and "Stran 1 je slika" in r.opozorila[0]
 
 
 def test_zaklenjen_pdf(tmp_path):
@@ -122,3 +122,36 @@ def test_zaklenjen_pdf(tmp_path):
     d.save(tmp_path / "a.pdf", encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="x", owner_pw="y")
     with pytest.raises(NapakaDatoteke, match="geslom"):
         odpri(tmp_path / "a.pdf")
+
+
+def test_pdf_koda_v_povedi_ostane_tipkana(tmp_path, prevedi):
+    pot = pdf(tmp_path / "a.pdf", [[((50, 60, 500, 120), "<p>The function <span style='font-family:monospace'>parse_input</span> reads the data from the file before the analysis.</p>")]])
+    r, motor = prevedi(pot, Motor(lambda t: "Funkcija <g1>parse_input</g1> pred analizo prebere podatke iz datoteke."))
+    assert motor.klici[0][0][0]["text"] == "The function <g1>parse_input</g1> reads the data from the file before the analysis."
+    with pymupdf.open(r.datoteke[0]) as d:
+        pisave = {s["text"].strip(): s["flags"] & 8 for b in d[0].get_text("dict")["blocks"] for v in b["lines"] for s in v["spans"]}
+    assert pisave["parse_input"] and not pisave["Funkcija"]
+
+
+@pytest.mark.parametrize("koncnica", [".pdf", ".epub", ".docx"])
+def test_izvirnik_ni_zaklenjen(tmp_path, koncnica):
+    pot = tmp_path / f"a{koncnica}"
+    if koncnica == ".pdf":
+        pdf(pot, [[((50, 60, 500, 90), "<p>Measured values</p>")]])
+    elif koncnica == ".epub":
+        epub(pot)
+    else:
+        d = docx.Document()
+        d.add_paragraph("Measured values")
+        d.save(pot)
+    dok = odpri(pot)
+    pot.unlink()            # v sistemu Windows to ne uspe, če program datoteko drži odprto
+    (tmp_path / "izhod").mkdir()
+    assert dok.segmenti and dok.shrani(tmp_path / "izhod", "b")[0].exists()
+
+
+def test_pdf_uvodna_beseda_je_v_isti_povedi(tmp_path, prevedi):
+    pot = pdf(tmp_path / "a.pdf", [[((50, 60, 110, 90), "<p><b>Keywords</b></p>"), ((118, 60, 500, 90), "<p>treatment, early diagnosis, survival</p>"),
+                                    ((50, 120, 110, 150), "<p>Low</p>"), ((118, 120, 500, 150), "<p>Discharge with follow-up in two weeks</p>")]])
+    _, motor = prevedi(pot, Motor(lambda t: t.replace("Keywords", "Ključne besede")))
+    assert [o["text"] for o in motor.klici[0][0]] == ["<g1>Keywords</g1> treatment, early diagnosis, survival", "Low", "Discharge with follow-up in two weeks"]

@@ -131,3 +131,49 @@ def manjkajoce_stevilke(izvirnik: str, prevod: str) -> list[str]:
         elif golo(s) not in vse:
             manjka.append(s.strip())
     return manjka
+
+
+# ---------- ali je prevod res v slovenščini in ali je cel ----------
+
+# Kratke besede, ki so v vsakem daljšem besedilu. Takih, ki obstajajo v angleščini in slovenščini (in, on, to, a, so, do), ni na seznamih.
+ANGLESKE = frozenset("the of and is are was were with for that this these those which by from have has had been not be as it an or can may "
+                     "at their its than when between".split())
+SLOVENSKE = frozenset("je v na se za ki z s da ali pri po od kot ni bi iz ter o ne pa če tudi lahko med sta bil bila bilo bili k h ob "
+                      "ta te tem teh jih jo ga si smo zaradi vendar saj ker brez pred pod nad sicer oziroma".split())
+TUJE = frozenset("što koji koja koje kojih kojim ili nije nisu kao su će već gdje također takođe ako između zbog prije poslije uz bez ćemo "      # hrvaščina, srbščina
+                 "sú alebo ktorý ktorá ktoré ktorých nie sa aj pre jsou nebo který která které při jako není být również oraz się "       # slovaščina, češčina, poljščina
+                 "der die das und ist sind nicht von werden wird".split())                                                                      # nemščina
+TUJE_CRKE = re.compile(r"[ćđľĺŕťďňôäěřůýąęłńśźżїіј\u0400-\u04ff]", re.I)
+BESEDE = re.compile(r"[^\W\d_]+")
+VIR = re.compile(r"(?i)\bet al\b|\bdoi\b|https?://|\bISBN\b|\b(?:19|20)\d\d[a-z]?\s*[;:)]|\bvol\.|\bpp\.|\((?:19|20)\d\d[a-z]?\)")
+
+
+def napacen_jezik(izvirnik: str, prevod: str) -> bool:
+    """Ali je daljši prevod ostal v angleščini ali je v drugem jeziku. Pri kratkih napisih tega ni mogoče zanesljivo presoditi."""
+    vir, cilj = brez_oznak(izvirnik).lower(), brez_oznak(prevod).lower()
+    v_viru, besede = set(BESEDE.findall(vir)), BESEDE.findall(cilj)
+    if len(besede) < 6:
+        return False
+    angleske = sum(b in ANGLESKE for b in besede)
+    slovenske = sum(b in SLOVENSKE for b in besede)
+    if angleske >= 2 and angleske > slovenske:
+        return not (VIR.search(vir) and " ".join(besede) == " ".join(BESEDE.findall(vir)))      # navedba vira sme ostati, kakršna je
+    nove = [b for b in besede if b not in v_viru]
+    tuje = sum(b in TUJE or bool(TUJE_CRKE.search(b)) for b in nove)
+    return tuje >= 2 and tuje > 0.06 * len(besede)
+
+
+def nepopoln(izvirnik: str, prevod: str) -> bool:
+    """Slovenski prevod je približno tako dolg kot izvirnik. Precej krajši je verjetno povzetek ali pa se je prekinil."""
+    a, b = len(brez_oznak(izvirnik).strip()), len(brez_oznak(prevod).strip())
+    return a >= 150 and b < 0.55 * a
+
+
+def vsebinske_napake(izvirnik: str, prevod: str) -> list[str]:
+    """Napake, zaradi katerih prosimo za nov prevod, čeprav bi ga bilo mogoče vstaviti v dokument."""
+    vse = []
+    if napacen_jezik(izvirnik, prevod):
+        vse.append("the translation is not in Slovenian (if the segment is an entry in a list of references, return it unchanged)")
+    if nepopoln(izvirnik, prevod):
+        vse.append("the translation is much shorter than the source, so something is missing")
+    return vse

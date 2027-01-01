@@ -26,7 +26,8 @@ Starejše datoteke .doc in .ppt najprej odpri v Wordu ali PowerPointu in jih shr
 1. Datoteke povleci v okno. Pokaže se ocena stroška.
 2. Klikni **Prevedi**. Program najprej poišče strokovne izraze in predlaga slovenske ustreznice. Popravi jih, ker se bodo tako uporabljali v celem dokumentu. Izraze, ki jih želiš vedno prevajati enako, shrani v **Slovarček**.
 3. Prevod se shrani ob izvirnik z dodatkom »(slovensko)«. Izvirnik ostane nespremenjen.
-4. **Primerjaj z izvirnikom** odpre stran z angleškim in slovenskim besedilom drug ob drugem. Odstavki, pri katerih se na primer ne ujemajo številke, so označeni.
+4. **Primerjaj z izvirnikom** odpre stran z angleškim in slovenskim besedilom drug ob drugem. Označeni so odstavki, ki jih je treba preveriti: kjer se ne ujemajo številke, kjer prevod morda ni v slovenščini ali je precej krajši od izvirnika. Tak odstavek program najprej sam prevede še enkrat.
+5. Če pozneje popraviš slovarček ali navodila, klikni **Prevedi znova**. Plačaš samo odstavke, ki jih sprememba zadeva.
 
 Strojni prevod pred objavo ali strokovno rabo vedno preglej, posebej odmerke, številke in pravne izraze.
 
@@ -45,7 +46,7 @@ cd prevajalnik
 pip install -r requirements-razvoj.txt
 python zagon.py                 # zagon iz izvorne kode
 python -m pytest testi          # preizkusi, brez interneta in stroškov
-python zagon.py --samotest      # celoten potek z nadomestnim prevajalnikom
+python zagon.py --samotest      # celoten potek brez interneta, s štirimi kratkimi datotekami in vnaprej pripravljenim prevodom
 python sestavi.py               # samostojen program v mapi dist/
 ```
 

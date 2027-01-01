@@ -9,14 +9,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from .claude import MODELI, VZPOREDNO, Preklicano, Zavrnjeno
+from .claude import MODELI, RAZLICICA_NAVODIL, VZPOREDNO, Preklicano, Zavrnjeno
 from .formati import NapakaDatoteke, odpri, prosta_pot
-from .segment import Segment, brez_oznak, manjkajoce_stevilke, napake, popravi
+from .segment import Segment, brez_oznak, manjkajoce_stevilke, napacen_jezik, napake, nepopoln, popravi, vsebinske_napake
 from .shramba import Spomin, izrazi_v_besedilu
 
 ZNAKOV_V_SVEZNJU = 6000
 ODSEKOV_V_SVEZNJU = 60
 ZNAKOV_ZA_IZRAZE = 200_000
+ZNAKOV_NA_SKEN = 2500
 
 
 @dataclass
@@ -38,10 +39,14 @@ class Rezultat:
     znakov: int              # na novo prevedeni znaki (brez spomina)
 
 
-def oceni(dokument, model: str, poraba: dict) -> tuple[float, float]:
+def obseg_dokumenta(dokument) -> int:
+    """Število znakov za prevod; skenirana stran šteje kot povprečna stran."""
+    return sum(len(s.besedilo) for s in dokument.segmenti) + ZNAKOV_NA_SKEN * len(getattr(dokument, "skeni", ()))
+
+
+def oceni(znakov: int, model: str, poraba: dict) -> tuple[float, float]:
     """Okvirna cena v USD (od, do). Ko program pozna dejansko porabo, oceni po njej."""
     m = MODELI[model]
-    znakov = sum(len(s.besedilo) for s in dokument.segmenti) + 2500 * len(getattr(dokument, "skeni", ()))
     znano = poraba.get(model)
     if znano and znano[0] > 20_000:
         cena = znakov * znano[1] / znano[0]
@@ -78,6 +83,7 @@ class Naloga:
         self.preklic = preklic or threading.Event()
         self.opozorila: list[str] = []
         self.znakov = 0
+        self._zaklep = threading.Lock()
 
     def _preveri_preklic(self):
         if self.preklic.is_set():
@@ -92,9 +98,9 @@ class Naloga:
         self._preveri_preklic()
         podrocje, izrazi = self._izrazi(dok)
         self.motor.pripravi(podrocje, self.m.navodila, izrazi)
-        self.odtis = (self.motor.model.oznaka, podrocje, self.m.navodila)
+        self.odtis = (RAZLICICA_NAVODIL, self.motor.model.oznaka, podrocje, self.m.navodila)
         self.izrazi = izrazi
-        self._skupaj = sum(len(s.besedilo) for s in dok.segmenti) + 2500 * len(skeni)
+        self._skupaj = obseg_dokumenta(dok)
         self._opravljeno = 0
         if skeni:
             self._skeni(dok, skeni)
@@ -118,7 +124,7 @@ class Naloga:
             return podrocje, moji               # za prosojnico ali dopis se iskanje izrazov ne splača
         self.javi("Iščem strokovne izraze", 0)
         vzorec = _vzorec(dok.segmenti)
-        kljuc = Spomin.kljuc("izrazi", self.motor.model.oznaka, self.m.podrocje, self.m.navodila, vzorec)
+        kljuc = Spomin.kljuc("izrazi", RAZLICICA_NAVODIL, self.motor.model.oznaka, self.m.podrocje, self.m.navodila, vzorec)
         shranjeno = self.spomin.beri(kljuc)
         if shranjeno:
             najdeno, predlogi = json.loads(shranjeno)
@@ -150,8 +156,10 @@ class Naloga:
         return Spomin.kljuc(*self.odtis, izrazi_v_besedilu(self.izrazi, brez_oznak(besedilo)), besedilo)
 
     def _napredek(self, znakov: int):
-        self._opravljeno += znakov
-        self.javi("Prevajam", min(1.0, self._opravljeno / max(1, self._skupaj)))
+        with self._zaklep:
+            self._opravljeno += znakov
+            delez = min(1.0, self._opravljeno / max(1, self._skupaj))
+        self.javi("Prevajam", delez)
 
     def _segmenti(self, segmenti: list[Segment]):
         enaki: dict[str, list[Segment]] = {}
@@ -203,7 +211,8 @@ class Naloga:
         v_json = lambda ids: [{"id": i, "kind": odseki[i][0].vrsta, "text": odseki[i][0].besedilo} for i in ids]
         try:
             prevodi = self.motor.prevedi(v_json(odseki), prej)
-            slabi = {i: n for i, sk in odseki.items() if (n := napake(sk[0].besedilo, prevodi.get(i, "")))}
+            vse_napake = lambda i, prevod: napake(odseki[i][0].besedilo, prevod) + vsebinske_napake(odseki[i][0].besedilo, prevod)
+            slabi = {i: n for i in odseki if (n := vse_napake(i, prevodi.get(i, "")))}
             if slabi:
                 self._preveri_preklic()
                 opis = "; ".join(f"id {i}: {', '.join(n)}" for i, n in slabi.items())
@@ -212,7 +221,7 @@ class Naloga:
                 except Zavrnjeno:
                     popravki = {}
                 for i in slabi:
-                    if popravki.get(i) and len(napake(odseki[i][0].besedilo, popravki[i])) <= len(slabi[i]):
+                    if popravki.get(i) and len(vse_napake(i, popravki[i])) <= len(slabi[i]):
                         prevodi[i] = popravki[i]
         except Zavrnjeno:
             if len(skupine) > 1:
@@ -234,16 +243,23 @@ class Naloga:
                 continue
             popravljeno = bool(napake(izvirnik, prevod))
             prevod = popravi(izvirnik, prevod)
-            if not popravljeno:
+            opozorila = []
+            if popravljeno:
+                opozorila.append("Preveri oblikovanje (krepko, opombe, povezave).")
+            if napacen_jezik(izvirnik, prevod):
+                opozorila.append("Ta del morda ni v slovenščini.")
+            if nepopoln(izvirnik, prevod):
+                opozorila.append("Prevod je precej krajši od izvirnika. Preveri, ali kaj manjka.")
+            if not opozorila:           # dvomljivih prevodov si ne zapomnimo, da jih naslednjič poskusi znova
                 za_spomin.append((self._kljuc(izvirnik), prevod))
             for s in skupina:
                 s.prevod = prevod
-                if popravljeno:
-                    s.opozorila.append("Preveri oblikovanje (krepko, opombe, povezave).")
+                s.opozorila += opozorila
                 self._preveri_stevilke(s)
             self._napredek(len(izvirnik) * len(skupina))
         self.spomin.pisi(za_spomin)
-        self.znakov += znakov
+        with self._zaklep:
+            self.znakov += znakov
 
     @staticmethod
     def _preveri_stevilke(s: Segment):
@@ -265,15 +281,21 @@ class Naloga:
             else:
                 try:
                     bloki = self.motor.preberi_stran(slika, konec)
+                    ni_slovensko = lambda: napacen_jezik("", " ".join([b["text"] for b in bloki] + [c for b in bloki for v in b["rows"] for c in v]))
+                    if ni_slovensko():
+                        bloki = self.motor.preberi_stran(slika, konec)
                 except Zavrnjeno:
                     bloki = [{"kind": "paragraph", "text": f"[Strani {n + 1} ni bilo mogoče prevesti.]", "rows": []}]
                     self.opozorila.append(f"Strani {n + 1} ni bilo mogoče prevesti.")
                 else:
-                    self.spomin.pisi([(kljuc, json.dumps(bloki, ensure_ascii=False))])
-                self.znakov += 2500
+                    if ni_slovensko():
+                        self.opozorila.append(f"Stran {n + 1} morda ni v slovenščini.")
+                    else:
+                        self.spomin.pisi([(kljuc, json.dumps(bloki, ensure_ascii=False))])
+                self.znakov += ZNAKOV_NA_SKEN
             dok.sken_bloki[n] = bloki
             konec = " ".join(b["text"] for b in bloki)[-600:]
-            self._napredek(2500)
+            self._napredek(ZNAKOV_NA_SKEN)
         self.opozorila.append("Skenirane strani so prebrane iz slike. Fotografije in grafi s teh strani niso v Wordovem dokumentu.")
 
     # ---------- dvojezični pregled ----------

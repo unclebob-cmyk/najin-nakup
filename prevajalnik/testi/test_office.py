@@ -12,7 +12,7 @@ from pptx.enum.chart import XL_CHART_TYPE
 from pptx.util import Inches
 
 from prevajalnik.formati import NapakaDatoteke, odpri
-from prevajalnik.samotest import NadomestniMotor
+from pomoc import Motor
 
 PRIMER = {
     "Patients with <g1>acute</g1> heart failure<x1/> were <g2>excluded</g2>.": "<g2>Izključeni</g2> so bili bolniki z <g1>akutnim</g1> srčnim popuščanjem<x1/>.",
@@ -37,7 +37,7 @@ def test_word_oblika_polja_povezave(tmp_path, prevedi):
                 '<w:r><w:t>Figure 1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:t xml:space="preserve"> and </w:t></w:r>'
                 '<w:hyperlink r:id="rId99"><w:r><w:t>the guideline</w:t></w:r></w:hyperlink><w:r><w:t xml:space="preserve"> for details.</w:t></w:r>')
     d.save(tmp_path / "a.docx")
-    r, motor = prevedi(tmp_path / "a.docx", NadomestniMotor(lambda t: PRIMER[t]))
+    r, motor = prevedi(tmp_path / "a.docx", Motor(lambda t: PRIMER[t]))
     assert not r.za_preverjanje
     odst = docx.Document(r.datoteke[0]).element.body.findall(qn("w:p"))
     besedilo = lambda p: "".join(t.text for t in p.iter(qn("w:t")))
@@ -75,7 +75,7 @@ def test_word_glave_opombe_polja_besedila(tmp_path, prevedi):
     odstavek(d, '<w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent><w:p><w:r><w:t>Inside the box</w:t></w:r></w:p>'
                 '</w:txbxContent></v:textbox></v:shape></w:pict></w:r><w:r><w:t>Around the box</w:t></w:r>')
     d.save(tmp_path / "a.docx")
-    r, _ = prevedi(tmp_path / "a.docx", NadomestniMotor(lambda s: "Š " + s))
+    r, _ = prevedi(tmp_path / "a.docx", Motor(lambda s: "Š " + s))
     z = zipfile.ZipFile(r.datoteke[0])
     vse = "".join(z.read(i).decode() for i in z.namelist() if re.match(r"word/(document|header\d)\.xml", i))
     for s in ("Running header text", "Cell content", "Inside the box", "Around the box"):
@@ -94,7 +94,7 @@ def test_powerpoint(tmp_path, prevedi):
     podatki.add_series("Mortality rate", (1, 2))
     s.shapes.add_chart(XL_CHART_TYPE.BAR_CLUSTERED, Inches(1), Inches(4), Inches(4), Inches(2), podatki)
     p.save(tmp_path / "a.pptx")
-    r, motor = prevedi(tmp_path / "a.pptx", NadomestniMotor(lambda t: "Šš " + t + " čez rob" * 3))
+    r, motor = prevedi(tmp_path / "a.pptx", Motor(lambda t: "Šš " + t + " čez rob" * 3))
     n = Presentation(r.datoteke[0]).slides[0]
     assert n.shapes.title.text.startswith("Šš Treatment options")
     assert n.notes_slide.notes_text_frame.text.startswith("Šš Remember")

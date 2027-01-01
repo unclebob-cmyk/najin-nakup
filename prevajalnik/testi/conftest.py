@@ -12,15 +12,21 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 def loceni_podatki(tmp_path, monkeypatch):
     """Preizkusi se ne smejo dotakniti uporabnikovih nastavitev."""
     monkeypatch.setenv("PREVAJALNIK_MAPA", str(tmp_path / "podatki"))
+    import keyring
+    from keyring.backends.fail import Keyring
+    prej = keyring.get_keyring()
+    keyring.set_keyring(Keyring())          # ključ gre v ločeno mapo, ne v shrambo sistema
+    yield
+    keyring.set_keyring(prej)
 
 
 @pytest.fixture
 def prevedi(tmp_path):
     from prevajalnik.prevod import Moznosti, Naloga
-    from prevajalnik.samotest import NadomestniMotor
+    from pomoc import Motor
     from prevajalnik.shramba import Spomin
 
     def _prevedi(pot, motor=None, **moznosti):
-        motor = motor or NadomestniMotor()
+        motor = motor or Motor()
         return Naloga(pot, motor, Moznosti(**moznosti), Spomin()).zazeni(), motor
     return _prevedi

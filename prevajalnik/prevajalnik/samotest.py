@@ -8,25 +8,23 @@ import zipfile
 from pathlib import Path
 
 from .claude import MODELI, PRIVZETI_MODEL, Poraba
-from .segment import OZNAKA
 
-
-def psevdo(besedilo: str) -> str:
-    """Namesto prevoda: besede dobijo šumnike in se podaljšajo približno toliko kot v slovenščini."""
-    def beseda(m):
-        b = m[0].translate(str.maketrans("cszCSZ", "čšžČŠŽ"))
-        return b + "a" if len(b) > 6 and b.islower() else b
-    deli, konec = [], 0
-    for m in OZNAKA.finditer(besedilo):
-        deli += [re.sub(r"[^\W\d_]+", beseda, besedilo[konec:m.start()]), m[0]]
-        konec = m.end()
-    return "".join(deli) + re.sub(r"[^\W\d_]+", beseda, besedilo[konec:])
+# Vse, kar je v preizkusnih datotekah, in njihov prevod. Program tega ne uporablja pri prevajanju tvojih dokumentov.
+PREVODI = {
+    "Clinical results": "Klinični rezultati",
+    "Results": "Rezultati",
+    "The patients showed <g1>significant</g1> improvement after 12.5 weeks.": "Pri bolnikih je po 12,5 tedna prišlo do <g1>pomembnega</g1> izboljšanja.",
+    "The patients showed <g1>significant</g1> improvement after the treatment. These results were consistent across all the centres included in the study.":
+        "Pri bolnikih je po zdravljenju prišlo do <g1>pomembnega</g1> izboljšanja. Ti rezultati so bili enaki v vseh centrih, vključenih v raziskavo.",
+    "The patients showed <g1>significant</g1> improvement.": "Pri bolnikih je prišlo do <g1>pomembnega</g1> izboljšanja.",
+    "The patients showed significant improvement.": "Pri bolnikih je prišlo do pomembnega izboljšanja.",
+}
 
 
 class NadomestniMotor:
-    """Enake metode kot ClaudeMotor, a brez interneta."""
+    """Enake metode kot ClaudeMotor, a brez interneta: zna samo stavke iz preizkusnih datotek."""
 
-    def __init__(self, prevedi=psevdo):
+    def __init__(self, prevedi=PREVODI.__getitem__):
         self.model, self.poraba = MODELI[PRIVZETI_MODEL], Poraba()
         self._prevedi, self.klici, self.sistem = prevedi, [], ()
 
@@ -92,7 +90,8 @@ def samotest() -> int:
             else:
                 with zipfile.ZipFile(izhod) as z:
                     besedilo = "".join(z.read(i).decode("utf-8") for i in z.namelist() if i.endswith(("document.xml", ".xhtml")))
-            if "patientša" not in besedilo or "patients" in besedilo or r.opozorila:
+            besedilo = re.sub(r"\s+", " ", besedilo)
+            if "Pri bolnikih je" not in besedilo or "izboljšanja" not in besedilo or "patients" in besedilo or r.opozorila or r.za_preverjanje:
                 print("NAPAKA", pot.name, r.opozorila)
                 return 1
             print("v redu", pot.name)

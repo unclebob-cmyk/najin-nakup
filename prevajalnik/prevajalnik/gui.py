@@ -5,6 +5,7 @@ import logging
 import sys
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 from PySide6.QtCore import QObject, QPoint, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPalette, QPen, QPixmap
@@ -17,7 +18,7 @@ from PySide6.QtWidgets import (
 from . import IME, RAZLICICA
 from .claude import MODELI, ClaudeMotor, NapakaPovezave, Preklicano
 from .formati import KONCNICE, NapakaDatoteke, odpri
-from .prevod import Moznosti, Naloga, oceni
+from .prevod import Moznosti, Naloga, obseg_dokumenta, oceni
 from .shramba import Nastavitve, Slovarcek, Spomin, mapa_podatkov, preberi_kljuc, shrani_kljuc
 
 log = logging.getLogger(__name__)
@@ -111,7 +112,8 @@ def obseg(od: float, do: float) -> str:
 
 class Branje(QThread):
     """Datoteko prebere v ozadju, da velika knjiga ne ustavi okna."""
-    koncano = Signal(object, str, object)      # dokument ali None, napaka, kartica
+    koncano = Signal(object, str, object)      # podatki o dokumentu ali None, napaka, kartica
+    naenkrat_ena = threading.Lock()            # knjižnica za PDF ne dovoli dela v več nitih hkrati
 
     def __init__(self, kartica, pdf_izhod):
         super().__init__()
@@ -119,10 +121,14 @@ class Branje(QThread):
 
     def run(self):
         try:
-            dok = odpri(self.kartica.pot, self.pdf_izhod)
-            if not dok.segmenti and not getattr(dok, "skeni", None):
-                raise NapakaDatoteke("V datoteki ni besedila za prevod.")
-            self.koncano.emit(dok, "", self.kartica)
+            with self.naenkrat_ena:
+                dok = odpri(self.kartica.pot, self.pdf_izhod)
+                if not dok.segmenti and not getattr(dok, "skeni", None):
+                    raise NapakaDatoteke("V datoteki ni besedila za prevod.")
+                # Okno potrebuje samo opis in obseg; cela knjiga bi po nepotrebnem zasedala pomnilnik.
+                podatki = SimpleNamespace(opis=dok.opis, opozorila=dok.opozorila, obseg=obseg_dokumenta(dok))
+                del dok
+            self.koncano.emit(podatki, "", self.kartica)
         except NapakaDatoteke as e:
             self.koncano.emit(None, str(e), self.kartica)
         except Exception:
@@ -251,6 +257,7 @@ class Odlaganje(QFrame):
 class Kartica(QFrame):
     """Ena datoteka na seznamu."""
     odstrani = Signal(object)
+    znova = Signal(object)
 
     def __init__(self, pot: Path):
         super().__init__()
@@ -283,6 +290,7 @@ class Kartica(QFrame):
 
     def nastavi(self, stanje, besedilo, napaka=False):
         self.stanje = stanje
+        self.pobrisi_gumbe()
         self.opis.setText(besedilo)
         self.opis.setObjectName("napaka" if napaka else "tiho")
         self.opis.style().polish(self.opis)
@@ -305,15 +313,19 @@ class Kartica(QFrame):
         deli.append(f"Strošek: {dolarjev(cena)}." if cena >= 0.005 else "Strošek: manj kot 0,01 $.")
         deli += r.opozorila
         self.nastavi("koncano", " ".join(deli))
-        while self.gumbi.count():
-            if w := self.gumbi.takeAt(0).widget():
-                w.deleteLater()
         odpri_pot = lambda p: QDesktopServices.openUrl(QUrl.fromLocalFile(str(p)))
         self.gumbi.addWidget(gumb("Odpri prevod", lambda: odpri_pot(r.datoteke[0])))
         if r.pregled:
             self.gumbi.addWidget(gumb("Primerjaj z izvirnikom", lambda: odpri_pot(r.pregled)))
         self.gumbi.addWidget(gumb("Odpri mapo", lambda: odpri_pot(r.datoteke[0].parent)))
+        self.gumbi.addWidget(gumb("Prevedi znova", lambda: self.znova.emit(self)))
         self.gumbi.addStretch()
+
+    def pobrisi_gumbe(self):
+        while self.gumbi.count():
+            if w := self.gumbi.takeAt(0).widget():
+                w.hide()
+                w.deleteLater()
 
 
 class TabelaIzrazov(QTableWidget):
@@ -390,13 +402,13 @@ class Okno(QMainWindow):
         self.setWindowTitle(IME)
         self.setWindowIcon(ikona())
         self.resize(860, 800)
-        self.setMinimumSize(560, 520)
+        self.setMinimumSize(680, 520)
         self.n, self.slovarcek, self.spomin = Nastavitve(), Slovarcek(), Spomin()
         self.kljuc = preberi_kljuc()
         self.razred_delavca = razred_delavca
         self.kartice: list[Kartica] = []
         self.branja: list[Branje] = []
-        self.delavec = self.nit = None
+        self.delavec = self.nit = self._preverjanje = None
         self.zavihki = QTabWidget()
         self.zavihki.setDocumentMode(True)
         self.zavihki.addTab(self._prevajanje(), "Prevajanje")
@@ -476,6 +488,7 @@ class Okno(QMainWindow):
                 continue
             k = Kartica(pot)
             k.odstrani.connect(self._odstrani)
+            k.znova.connect(self._znova)
             self.kartice.append(k)
             self.seznam.insertWidget(self.seznam.count() - 1, k)
             self._preberi(k)
@@ -508,6 +521,12 @@ class Okno(QMainWindow):
                 self._preberi(k)
         self._osvezi()
 
+    def _znova(self, k):
+        """Po spremembi slovarčka ali navodil: nespremenjeni odstavki pridejo iz spomina in se ne plačajo znova."""
+        if not self.nit:
+            self._preberi(k)
+            self._osvezi()
+
     def _odstrani(self, k):
         self.kartice.remove(k)
         self.seznam.removeWidget(k)
@@ -530,7 +549,7 @@ class Okno(QMainWindow):
         if dela or not cakajo:
             self.ocena.setText("")
         else:
-            cene = [oceni(k.dokument, self.n["model"], self.n["poraba"]) for k in cakajo]
+            cene = [oceni(k.dokument.obseg, self.n["model"], self.n["poraba"]) for k in cakajo]
             self.ocena.setText(f"Ocena stroška: {obseg(sum(c[0] for c in cene), sum(c[1] for c in cene))} ({MODELI[self.n['model']].ime})")
 
     def _shrani_moznosti(self):
@@ -540,6 +559,9 @@ class Okno(QMainWindow):
 
     def _prevedi(self):
         self._shrani_moznosti()
+        if (vpisan := self.polje_kljuc.text().strip()) != self.kljuc:
+            self.kljuc = vpisan             # prilepljen, a še ne shranjen ključ
+            shrani_kljuc(vpisan)
         kartice = [k for k in self.kartice if k.stanje in ("pripravljeno", "prekinjeno")]
         self.delavec = self.razred_delavca(kartice, self.kljuc, dict(self.n), self.slovarcek, self.spomin)
         self.nit = QThread(self)
@@ -588,7 +610,7 @@ class Okno(QMainWindow):
             self.n.shrani()
 
     def _napaka(self, k, besedilo, ustavi):
-        k.nastavi("prekinjeno" if ustavi else "napaka", besedilo, True)
+        k.nastavi("prekinjeno", besedilo, True)     # ostane na seznamu, da lahko klikneš Prevedi še enkrat
         if ustavi and "nastavitvah" in besedilo:
             QTimer.singleShot(0, lambda: self.zavihki.setCurrentIndex(2))
 
@@ -774,7 +796,7 @@ class Okno(QMainWindow):
         self.ista_mapa.setVisible(bool(mapa))
 
     def _pocisti(self):
-        odgovor = QMessageBox.question(self, IME, f"Izbrišem {self.spomin.stevilo()} shranjenih odstavkov? Datoteke s prevodi ostanejo. "
+        odgovor = QMessageBox.question(self, IME, f"Izbrišem shranjene odstavke ({self.spomin.stevilo()})? Datoteke s prevodi ostanejo. "
                                        "Če boš isti dokument prevajal znova, ga bo treba znova plačati.")
         if odgovor == QMessageBox.Yes:
             self.spomin.pocisti()
@@ -786,7 +808,7 @@ class Okno(QMainWindow):
             self.delavec.prekini()
             self.nit.quit()
             self.nit.wait(15000)
-        for b in list(self.branja):
+        for b in [*self.branja, *filter(None, [self._preverjanje])]:
             b.wait(15000)
         self._shrani_moznosti()
         e.accept()

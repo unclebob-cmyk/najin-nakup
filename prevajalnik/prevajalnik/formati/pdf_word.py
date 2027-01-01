@@ -13,7 +13,7 @@ from docx.shared import Pt
 
 from ..segment import brez_oznak, popravi, razcleni
 
-LEZECE, KREPKO, NADPISANO, PODPISANO = 2, 16, 1, 64
+LEZECE, KREPKO, NADPISANO, PODPISANO, STALNO = 2, 16, 1, 64, 8
 NADZORNI = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
@@ -64,6 +64,8 @@ def v_word(pdf, pot: Path) -> Path:
                         r.bold = True
                     if slog & LEZECE:
                         r.italic = True
+                    if slog & STALNO:
+                        r.font.name = "Consolas"
                     r.font.superscript = True if slog & NADPISANO else None
                     r.font.subscript = True if slog & PODPISANO else None
                 elif z[0] == "g":

@@ -6,8 +6,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from prevajalnik.claude import SISTEM, ClaudeMotor, NapakaPovezave, Preklicano, Zavrnjeno
-from prevajalnik.prevod import Moznosti, Naloga, oceni
-from prevajalnik.samotest import NadomestniMotor
+from prevajalnik.prevod import Moznosti, Naloga, obseg_dokumenta, oceni
+from pomoc import Motor
 from prevajalnik.shramba import Nastavitve, Slovarcek, Spomin, izrazi_v_besedilu
 
 
@@ -19,7 +19,7 @@ def besedilo(pot, odstavkov=40):
 def test_spomin_po_napaki_nadaljuje(tmp_path):
     pot, spomin = besedilo(tmp_path / "a.txt"), Spomin()
 
-    class Pade(NadomestniMotor):
+    class Pade(Motor):
         def prevedi(self, *a, **k):
             if len(self.klici) >= 2:
                 raise NapakaPovezave("ni povezave")
@@ -30,10 +30,10 @@ def test_spomin_po_napaki_nadaljuje(tmp_path):
     assert not list(tmp_path.glob("*slovensko*"))
     shranjeno = spomin.stevilo() - 1                # brez seznama izrazov
     assert shranjeno > 0
-    motor = NadomestniMotor()
+    motor = Motor()
     Naloga(pot, motor, Moznosti(), spomin).zazeni()
     assert sum(len(k[0]) for k in motor.klici) == 40 - shranjeno
-    tretji = NadomestniMotor()
+    tretji = Motor()
     r = Naloga(pot, tretji, Moznosti(), spomin).zazeni()
     assert not tretji.klici and r.znakov == 0 and r.datoteke[0].name == "a (slovensko) 2.txt"
 
@@ -41,8 +41,8 @@ def test_spomin_po_napaki_nadaljuje(tmp_path):
 def test_sprememba_izraza_prevede_samo_prizadete(tmp_path):
     (tmp_path / "a.txt").write_text("The sample was taken.\n\nThe patient left.\n", "utf-8")
     spomin = Spomin()
-    Naloga(tmp_path / "a.txt", NadomestniMotor(), Moznosti(), spomin).zazeni()
-    motor = NadomestniMotor()
+    Naloga(tmp_path / "a.txt", Motor(), Moznosti(), spomin).zazeni()
+    motor = Motor()
     Naloga(tmp_path / "a.txt", motor, Moznosti(izrazi=[("sample", "vzorec"), ("liver", "jetra")]), spomin).zazeni()
     assert [o["text"] for k in motor.klici for o in k[0]] == ["The sample was taken."]
     assert motor.sistem[2] == [("sample", "vzorec")]
@@ -51,7 +51,7 @@ def test_sprememba_izraza_prevede_samo_prizadete(tmp_path):
 def test_slab_odgovor_ponovi_in_oznaci(tmp_path):
     (tmp_path / "a.txt").write_text("First part with 15 mg.\n\nSecond part.\n", "utf-8")
 
-    class Pozabljiv(NadomestniMotor):
+    class Pozabljiv(Motor):
         def prevedi(self, odseki, prej, opomba=""):
             super().prevedi(odseki, prej, opomba)
             return {o["id"]: "Prvi del s 51 mg." if "First" in o["text"] else "Drugi del." for o in odseki if opomba or o["id"] != 2}
@@ -62,10 +62,29 @@ def test_slab_odgovor_ponovi_in_oznaci(tmp_path):
     assert r.za_preverjanje == 1 and "Preveri številke: 15" in r.pregled.read_text("utf-8")
 
 
+ANGLESKO = "The treatment of the patients with the disease was started by the team in the first week of the study.\n"
+SLOVENSKO = "Zdravljenje bolnikov s to boleznijo je ekipa začela v prvem tednu raziskave."
+
+
+@pytest.mark.parametrize("drugi, opozoril", [(SLOVENSKO, 0), (ANGLESKO.strip(), 1)])
+def test_neprevedeno_zahteva_znova_in_oznaci(tmp_path, drugi, opozoril):
+    (tmp_path / "a.txt").write_text(ANGLESKO, "utf-8")
+    spomin, motor = Spomin(), Motor(lambda t: t)
+
+    def prevedi(odseki, prej, opomba="", prvi=motor.prevedi):
+        izid = prvi(odseki, prej, opomba)
+        return {1: drugi} if opomba else izid
+    motor.prevedi = prevedi
+    r = Naloga(tmp_path / "a.txt", motor, Moznosti(), spomin).zazeni()
+    assert len(motor.klici) == 2 and "not in Slovenian" in motor.klici[1][2]
+    assert r.datoteke[0].read_text("utf-8-sig").strip() == drugi and r.za_preverjanje == opozoril
+    assert spomin.stevilo() == 1 - opozoril         # česar ne potrdimo, naslednjič poskusimo znova
+
+
 def test_zavrnjen_odstavek_ne_ustavi_ostalih(tmp_path):
     pot = besedilo(tmp_path / "a.txt", 7)
 
-    class Obcutljiv(NadomestniMotor):
+    class Obcutljiv(Motor):
         def prevedi(self, odseki, *a, **k):
             if any("number 3" in o["text"] for o in odseki):
                 raise Zavrnjeno("refusal")
@@ -78,7 +97,7 @@ def test_zavrnjen_odstavek_ne_ustavi_ostalih(tmp_path):
 
 def test_uporabnik_popravi_ali_prekine_izraze(tmp_path):
     pot = besedilo(tmp_path / "a.txt")
-    motor = NadomestniMotor()
+    motor = Motor()
     Naloga(pot, motor, Moznosti(izrazi=[("Paragraph", "odstavek")]), Spomin(), potrdi_izraze=lambda p, i: [("sample", "primerek")]).zazeni()
     assert motor.sistem[0] == "preizkus" and motor.sistem[2] == [("Paragraph", "odstavek"), ("sample", "primerek")]
     with pytest.raises(Preklicano):
@@ -113,15 +132,19 @@ class Streznik(BaseHTTPRequestHandler):
             koda, vrsta, sporocilo = odgovor
             self._poslji(koda, "application/json", json.dumps({"type": "error", "error": {"type": vrsta, "message": sporocilo}}))
             return
-        besedilo, ustavitev = odgovor["t"], odgovor.get("s", "end_turn")
+        ustavitev = odgovor.get("s", "end_turn")
+        deli = odgovor["t"] if isinstance(odgovor["t"], list) else [odgovor["t"]]
+        bloki = []
+        for i, besedilo in enumerate(deli, 1):
+            bloki += [{"type": "content_block_start", "index": i, "content_block": {"type": "text", "text": ""}},
+                      {"type": "content_block_delta", "index": i, "delta": {"type": "text_delta", "text": besedilo}},
+                      {"type": "content_block_stop", "index": i}]
         dogodki = [
             {"type": "message_start", "message": {"id": "m", "type": "message", "role": "assistant", "model": telo["model"], "content": [], "stop_reason": None,
                                                   "stop_sequence": None, "usage": {"input_tokens": 100, "output_tokens": 1, "cache_read_input_tokens": 1000, "cache_creation_input_tokens": 0}}},
             {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}},
             {"type": "content_block_stop", "index": 0},
-            {"type": "content_block_start", "index": 1, "content_block": {"type": "text", "text": ""}},
-            {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": besedilo}},
-            {"type": "content_block_stop", "index": 1},
+            *bloki,
             {"type": "message_delta", "delta": {"stop_reason": ustavitev, "stop_sequence": None}, "usage": {"output_tokens": 50}},
             {"type": "message_stop"}]
         if odgovor.get("prekini"):
@@ -170,13 +193,17 @@ def test_zahteva(motor):
     sistem = telo["system"][0]
     assert sistem["cache_control"] == {"type": "ephemeral"} and sistem["text"].startswith(SISTEM)
     assert all(d in sistem["text"] for d in ("kardiologija", "heart → srce", "Bralca tikaj."))
-    assert json.loads(telo["messages"][0]["content"])["context_before"] == "Before"
+    vsebina = json.loads(telo["messages"][0]["content"])
+    assert vsebina["context_before"] == "Before" and "Slovenian" in vsebina["translate_into"]
+    assert "sl-SI" in sistem["text"] and "Croatian" in sistem["text"]
     assert motor.poraba.cena(motor.model) == pytest.approx((100 * 4 + 50 * 20 + 1000 * 0.2) / 1e6)
 
 
 def test_ponovitve_in_zavrnitev(motor):
     odsek = [{"id": 1, "kind": "paragraph", "text": "Hello"}]
     Streznik.odgovori = [{"t": "{", "prekini": True}, {"t": '{"tra', "s": "schema_enforcement_failed"}, PREVOD]
+    assert motor.prevedi(odsek, "") == {1: "Živjo"}
+    Streznik.odgovori = [{"t": [PREVOD["t"][:20], PREVOD["t"][20:]]}]        # odgovor je sredi besedila prevzel drug model
     assert motor.prevedi(odsek, "") == {1: "Živjo"}
     Streznik.odgovori = [{"t": "", "s": "refusal"}]
     with pytest.raises(Zavrnjeno):
@@ -207,8 +234,8 @@ def test_preklic_med_odgovorom(motor):
 def test_ocena_se_prilagodi_porabi(tmp_path):
     from prevajalnik.formati import odpri
     dok = odpri(besedilo(tmp_path / "a.txt"))
-    od, do = oceni(dok, "claude-opus-5-6", {})
+    znakov = obseg_dokumenta(dok)
+    od, do = oceni(znakov, "claude-opus-5-6", {})
     assert 0.05 < od < do < 1
-    znakov = sum(len(s.besedilo) for s in dok.segmenti)
-    od, do = oceni(dok, "claude-opus-5-6", {"claude-opus-5-6": (100_000, 1.0)})
+    od, do = oceni(znakov, "claude-opus-5-6", {"claude-opus-5-6": (100_000, 1.0)})
     assert od < znakov / 100_000 < do

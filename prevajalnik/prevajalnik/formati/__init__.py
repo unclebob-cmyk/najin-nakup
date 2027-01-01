@@ -38,6 +38,11 @@ def odpri(pot: str | Path, pdf_izhod: str = "pdf"):
                              "Podprte so Word (.docx), PowerPoint (.pptx), PDF, EPUB in TXT.")
     if not pot.is_file():
         raise NapakaDatoteke("Datoteke ni več na tem mestu.")
+    try:
+        with open(pot, "rb"):
+            pass
+    except PermissionError as e:
+        raise NapakaDatoteke("Datoteke ni mogoče odpreti. Če je odprta v drugem programu, jo tam zapri in poskusi znova.") from e
     if vrsta in ("word", "powerpoint"):
         from .office import Office
         return Office(pot, vrsta)

@@ -28,6 +28,7 @@ MODELI = {m.oznaka: m for m in (
     Model("claude-sonnet-5-6", "Claude Sonnet 5.6", "približno pol cene", 2, 10, 2.5, 0.10),
 )}
 PRIVZETI_MODEL = "claude-opus-5-6"
+RAZLICICA_NAVODIL = 2      # povečaj ob spremembi navodil, da se prejšnji prevodi iz spomina ne uporabijo več
 
 
 class NapakaPovezave(Exception):
@@ -43,7 +44,12 @@ class Zavrnjeno(Exception):
 
 
 SISTEM = """\
-You are an expert translator of specialist literature from English into Slovenian. A program sends you a document piece by piece and puts your translations straight back into its layout.
+You are an expert translator of specialist literature from English into Slovenian (slovenščina, sl-SI), the official language of Slovenia. A program sends you a document piece by piece and puts your translations straight back into its layout.
+
+<language>
+Every translation is in standard written Slovenian as it is published in Slovenia. Slovenian is a different language from Croatian, Serbian and Slovak: use no words, endings or letters of those languages (no ć, đ, ľ, ô), only the Slovenian alphabet with č, š and ž. Do not leave English sentences or words untranslated, apart from the items listed under leave_unchanged and an English term given in parentheses after its Slovenian rendering.
+For example, "Patients with acute chest pain should be assessed within ten minutes of arrival." becomes "Bolnike z akutno bolečino v prsnem košu je treba pregledati v desetih minutah po prihodu."
+</language>
 
 <quality>
 Write the way a Slovenian specialist in the field writes for Slovenian colleagues. Use the terminology established in Slovenian professional literature, and keep each term the same throughout the document. Where several Slovenian terms compete, prefer the one used in Slovenian textbooks and professional guidelines. Where no Slovenian term is established, give a good Slovenian rendering and keep the English term in parentheses at that point.
@@ -112,7 +118,7 @@ Below are excerpts from an English specialist document that is about to be trans
 </document>"""
 
 NAVODILO_STRAN = """\
-This is a scanned page of an English document. Read it and return its content translated into Slovenian, in reading order, as blocks. Join lines of the same paragraph and words hyphenated at line ends. Leave out page numbers and running headers or footers. Write formulas in plain text. If part of the page is illegible, write [nečitljivo] at that point instead of guessing. If the page has no text, return no blocks.
+This is a scanned page of an English document. Read it and return its content translated into Slovenian (sl-SI), in reading order, as blocks. Join lines of the same paragraph and words hyphenated at line ends. Leave out page numbers and running headers or footers. Write formulas in plain text. If part of the page is illegible, write [nečitljivo] at that point instead of guessing. If the page has no text, return no blocks.
 The end of the previous page, for context only: {prej}"""
 
 
@@ -166,7 +172,7 @@ class ClaudeMotor:
         self._varno(lambda: self.client.models.list(limit=1))
 
     def prevedi(self, odseki: list[dict], prej: str, opomba: str = "") -> dict[int, str]:
-        vsebina = json.dumps({"context_before": prej, "segments": odseki}, ensure_ascii=False)
+        vsebina = json.dumps({"translate_into": "Slovenian (sl-SI)", "context_before": prej, "segments": odseki}, ensure_ascii=False)
         if opomba:
             vsebina += "\n\n" + opomba
         odgovor = self._klic(vsebina, SHEMA_PREVODA)
@@ -188,11 +194,14 @@ class ClaudeMotor:
             odgovor = self._varno(lambda: self._vztrajno(vsebina, shema))
             self.poraba.dodaj(odgovor.usage)
             if odgovor.stop_reason == "end_turn":
-                besedilo = next((b.text for b in reversed(odgovor.content) if b.type == "text"), "")
-                try:
-                    return json.loads(besedilo)
-                except json.JSONDecodeError:
-                    continue
+                # Če sredi odgovora prevzame drug model, je besedilo v več delih, ki se nadaljujejo.
+                deli = [b.text for b in odgovor.content if b.type == "text"]
+                for besedilo in ("".join(deli), deli[-1] if deli else ""):
+                    try:
+                        return json.loads(besedilo)
+                    except json.JSONDecodeError:
+                        pass
+                continue
             if odgovor.stop_reason in ("refusal", "max_tokens"):
                 break               # enak klic ne bi pomagal; klicatelj poskusi z manjšim delom
         raise Zavrnjeno(odgovor.stop_reason)

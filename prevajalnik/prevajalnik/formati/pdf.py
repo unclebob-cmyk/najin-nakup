@@ -22,6 +22,7 @@ PODPISANO = 64
 BREZ_SERIFOV = re.compile(r"(?i)sans|arial|helvet|calibri|carlito|verdana|tahoma|segoe|roboto|lato\b|myriad|frutiger|univers|futura|gill|trebuchet|aptos|"
                           r"corbel|candara|franklin|avenir|inter\b|montserrat|poppins|optima|gothic|grotes|cmss|dinpro|ubuntu|nunito|raleway")
 S_SERIFI = re.compile(r"(?i)times|roman|serif|garamond|georgia|^cmr|\+cmr|minion|palatino|bookman|century|cambria|caladea|baskerville|bodoni|caslon|charter|utopia|stix|sabon")
+TIPKANE = re.compile(r"(?i)mono|cour|code|consol|typewriter|cmtt|cmsltt|menlo|inconsolata|fixed")
 MAT_PISAVE = re.compile(r"(?i)CMMI|CMSY|CMEX|MSAM|MSBM|Math|Symbol|MTEX|MTMI|MTSY|Euclid|StixSize|EUFM|rsfs|wasy")
 ALINEJA = re.compile(r"^\s*(?:[•●○◦▪■□–—‣⁃➢➤✓·\uf0b7\uf0a7\uf0d8]|[-*](?=\s)|\(?(?:\d{1,3}|[a-zA-Z]|[ivxIVX]{1,4})[.)](?=\s))\s*")
 SAMO_ZNAK = re.compile(r"^\s*(?:[•●○◦▪■□‣⁃➢➤✓·\uf0b7\uf0a7\uf0d8–—-]|\(?(?:\d{1,3}|[a-zA-Z]|[ivxIVX]{1,4})[.)])\s*$")
@@ -85,6 +86,10 @@ def _slog(span) -> int:
         slog |= KREPKO
     if re.search(r"(?i)ital|obli|-it\b", ime):
         slog |= LEZECE
+    if TIPKANE.search(ime):
+        slog |= STALNO
+    elif BREZ_SERIFOV.search(ime) or S_SERIFI.search(ime):
+        slog &= ~STALNO
     return slog
 
 
@@ -93,7 +98,7 @@ class Pdf:
         self.pot, self.izhod = pot, izhod
         self.opozorila: list[str] = []
         try:
-            self.doc = pymupdf.open(pot)
+            self.doc = pymupdf.open(stream=pot.read_bytes(), filetype="pdf")      # izvirnika ne držimo odprtega, sicer ga Windows zaklene
         except Exception as e:
             raise NapakaDatoteke("Datoteke PDF ni mogoče prebrati. Verjetno je poškodovana.") from e
         if self.doc.needs_pass:
@@ -110,8 +115,9 @@ class Pdf:
                 self.odstavki.append(self._odstavki(stran))
         if self.skeni and len(self.skeni) < n and self.izhod == "pdf" and len(self.skeni) <= max(2, n // 10):
             # Platnice in posamezne slikovne strani ne smejo spremeniti cele knjige v Word.
-            self.opozorila.append("Strani " + ", ".join(str(s + 1) for s in self.skeni) +
-                                  " so slike. V PDF-ju ostanejo v angleščini; za njihov prevod izberi izhod »Word«.")
+            strani = ", ".join(str(s + 1) for s in self.skeni)
+            self.opozorila.append((f"Stran {strani} je slika in v PDF-ju ostane v angleščini." if len(self.skeni) == 1 else
+                                   f"Strani {strani} so slike in v PDF-ju ostanejo v angleščini.") + " Za prevod teh strani izberi izhod »Word«.")
             self.skeni = []
         elif self.skeni:
             self.izhod = "word"
@@ -148,6 +154,10 @@ class Pdf:
                 if abs(v["dir"][0] - 1) > 0.02:
                     continue            # navpično besedilo pustimo pri miru
                 deli = [s for s in v["spans"] if s["text"]]
+                for a, b in zip(deli, deli[1:]):        # LaTeX znak © sestavi iz črke c in kroga
+                    if b["text"][0] in "\u20dd\u25ef" and a["text"].endswith("c"):
+                        a["text"], b["text"] = a["text"][:-1] + "©", b["text"][1:]
+                deli = [s for s in deli if s["text"]]
                 if any(s["text"].strip() for s in deli):
                     surove.append(deli)
             skupaj: list[list] = []
@@ -232,7 +242,17 @@ class Pdf:
                     izhod[-2:] = [[a] + vrstice]
                     continue
             izhod.append(vrstice)
-        return izhod
+        # Krepka uvodna beseda in kratko besedilo za njo, vse v eni vrstici (»Keywords  besedilo«).
+        koncno: list[list[Vrstica]] = []
+        for vrstice in izhod:
+            if koncno and len(koncno[-1]) == len(vrstice) == 1:
+                a, b = koncno[-1][0], vrstice[0]
+                if abs(a.osnovnica - b.osnovnica) < 0.3 * a.velikost and 0 <= b.bbox.x0 - a.bbox.x1 < 1.3 * a.velikost \
+                        and a.delez(KREPKO) > 0.9 and b.delez(KREPKO) < 0.1 and len(b.besedilo.strip()) > 20 and not SAMO_ZNAK.match(a.besedilo):
+                    Pdf._pripni(a, b)
+                    continue
+            koncno.append(vrstice)
+        return koncno
 
     @staticmethod
     def _pripni(a: Vrstica, b: Vrstica):
@@ -360,7 +380,7 @@ class Pdf:
         for o in skupina:
             for v in o.vrstice:
                 for besedilo, slog, barva, _ in v.deli:
-                    tezave[slog & (KREPKO | LEZECE)] += len(besedilo.strip())
+                    tezave[slog & (KREPKO | LEZECE | STALNO)] += len(besedilo.strip())
                     barve[barva] += len(besedilo.strip())
         osnova, barva = tezave.most_common(1)[0][0], barve.most_common(1)[0][0]
         prvi = skupina[0]
@@ -390,7 +410,7 @@ class Pdf:
                     elif k is not None:
                         deli[k][0] = deli[k][0].rstrip() + " "
                 for besedilo, slog, _, _ in v.deli:
-                    dodaj(besedilo, slog & (KREPKO | LEZECE | NADPISANO | PODPISANO))
+                    dodaj(besedilo, slog & (KREPKO | LEZECE | STALNO | NADPISANO | PODPISANO))
         izhod = []
         for besedilo, slog in deli:
             besedilo = re.sub(r" {2,}", " ", besedilo) if slog != "x" else ""
@@ -466,6 +486,8 @@ class Pdf:
                 skale[k] = min(skale.get(k, 1), max(skala, 0.82))
         for o, okvir, telo, slog in naris:
             s = skale.get(round(o.velikost), 1) if len(o.vrstice) > 2 or not slog["krepko"] else 1
+            if len(o.vrstice) == 1:
+                s = self._v_eno_vrstico(telo, slog, okvir, s)
             # Prva vrstica prevoda naj sedi na osnovnici prve vrstice izvirnika (0,4 + polovica višine vrstice: pisave MuPDF).
             okvir.y0 = o.vrstice[0].osnovnica - slog["velikost"] * s * (0.4 + 0.5 * self._visina(slog, s))
             stran.insert_htmlbox(okvir, self._sestavi(telo, slog, s), scale_low=0.3, rotate=stran.rotation)
@@ -541,14 +563,18 @@ class Pdf:
         elif abs((levi[0] + desni[0]) / 2 - sredina) < 3 and levi[0] > levi_rob + vel:
             o.poravnava = "center"
 
+    @staticmethod
+    def _druzina(o: Odstavek) -> str:
+        """Pisava navadnega (ne tipkanega) besedila v odstavku."""
+        vrstica = next((v for v in o.vrstice if v.delez(STALNO) < 0.5), o.vrstice[0])
+        if BREZ_SERIFOV.search(vrstica.pisava):
+            return "Helvetica"
+        if S_SERIFI.search(vrstica.pisava):
+            return "Times"
+        return "Times" if vrstica.delez(SERIFNO) > 0.5 else "Helvetica"
+
     def _html(self, o: Odstavek) -> tuple[str, dict]:
-        pisava, slog = o.vrstice[0].pisava, max(Counter(d[1] for v in o.vrstice for d in v.deli).items(), key=lambda x: x[1])[0]
-        serifna = bool(slog & SERIFNO)
-        if BREZ_SERIFOV.search(pisava):
-            serifna = False
-        elif S_SERIFI.search(pisava):
-            serifna = True
-        druzina = "monospace" if slog & STALNO else "Times" if serifna else "Helvetica"
+        druzina = "monospace" if o.osnova & STALNO else self._druzina(o)
         razmiki = [b.osnovnica - a.osnovnica for a, b in zip(o.vrstice, o.vrstice[1:])]
         visina = min(max(sum(razmiki) / len(razmiki) / o.velikost, 1.0), 1.9) if razmiki else 1.15
         oblika = dict(druzina=druzina, velikost=o.velikost, visina=visina, poravnava=o.poravnava, zamik=o.zamik,
@@ -589,7 +615,12 @@ class Pdf:
                     noter, slog = v_html(z[2]), o.slogi.get(z[1], 0)
                     krepko = "bold" if slog & KREPKO else "normal"
                     lezece = "italic" if slog & LEZECE else "normal"
-                    noter = f'<span style="font-weight:{krepko};font-style:{lezece}">{noter}</span>'
+                    pisava = ""
+                    if slog & STALNO and not o.osnova & STALNO:
+                        pisava = ";font-family:monospace;font-size:92%"
+                    elif o.osnova & STALNO and not slog & STALNO:
+                        pisava = f";font-family:{self._druzina(o)}"
+                    noter = f'<span style="font-weight:{krepko};font-style:{lezece}{pisava}">{noter}</span>'
                     if slog & NADPISANO:
                         noter = f"<sup>{noter}</sup>"
                     if slog & PODPISANO:
@@ -608,6 +639,17 @@ class Pdf:
                 f'line-height:{Pdf._visina(f, skala):.3f};text-align:{f["poravnava"]};color:{f["barva"]};'
                 f'text-indent:{f["zamik"]:.1f}pt;font-weight:{"bold" if f["krepko"] else "normal"};'
                 f'font-style:{"italic" if f["lezece"] else "normal"}">{telo}</div>')
+
+    def _v_eno_vrstico(self, telo, slog, okvir, najvec) -> float:
+        """Napis, ki je bil v izvirniku v eni vrstici, raje malo pomanjšamo, kot da se prelomi čez sosednje besedilo."""
+        for skala in (1, 0.97, 0.94, 0.91, 0.88, 0.85, 0.82, 0.79, 0.76, 0.73, 0.7):
+            if skala > najvec:
+                continue
+            visina = 1.6 * slog["velikost"] * skala * self._visina(slog, skala)
+            vec, _ = pymupdf.Story(self._sestavi(telo, slog, skala), user_css="body{margin:0}").place(pymupdf.Rect(0, 0, okvir.width, visina))
+            if not vec:
+                return skala
+        return najvec
 
     def _skala(self, telo, slog, okvir) -> float:
         """Največja velikost pisave (delež izvirne), pri kateri prevod še sodi v okvir."""

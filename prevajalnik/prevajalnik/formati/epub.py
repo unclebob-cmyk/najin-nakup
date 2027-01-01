@@ -1,6 +1,7 @@
 """Knjige EPUB. Besedilo zamenjamo v straneh XHTML, kazalu in podatkih o knjigi."""
 from __future__ import annotations
 
+import io
 import posixpath
 import re
 import zipfile
@@ -37,7 +38,7 @@ class Epub:
         self.opozorila: list[str] = []
         self.odseki: list[tuple] = []       # (segment, funkcija za zapis)
         try:
-            self.zip = zipfile.ZipFile(pot)
+            self.zip = zipfile.ZipFile(io.BytesIO(pot.read_bytes()))      # izvirnika ne držimo odprtega, sicer ga Windows zaklene
             vsebnik = self._xml("META-INF/container.xml")
             self.opf = unquote(next(e.get("full-path") for e in vsebnik.iter() if _ime(e) == "rootfile"))
             paket = self._xml(self.opf)
@@ -73,9 +74,10 @@ class Epub:
                         self._dodaj_golo(el, "table of contents entry", "Kazalo")
                 continue
             poglavje += 1
-            for atribut in ("lang", XML_LANG):
-                if koren.get(atribut):
-                    koren.set(atribut, "sl")
+            for el in koren.iter(etree.Element):
+                for atribut in ("lang", XML_LANG):      # bralnik po tem izbere glas in deljenje besed
+                    if el is koren and el.get(atribut) or el.get(atribut, "").lower().split("-")[0] == "en":
+                        el.set(atribut, "sl")
             for el in koren.iter():
                 if _ime(el) == "title" and el.text and je_za_prevod(el.text):
                     self._dodaj_golo(el, "page title", f"Del {poglavje}")
@@ -137,7 +139,7 @@ class Epub:
                 x[n] = del_
                 return f"<x{n}/>"
             vsebina = lambda: v_besedilo(del_.text or "") + "".join(v_besedilo(o) + v_besedilo(o.tail or "") for o in del_)
-            if ime == "span" and not any(del_.get(a) for a in ("class", "style", "id", "epub:type")):
+            if ime == "span" and not del_.attrib:
                 return vsebina()
             n = len(g) + 1
             g[n] = del_
