@@ -7,11 +7,13 @@ from pathlib import Path
 from PySide6.QtCore import QPoint, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QProgressBar, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
+    QApplication, QButtonGroup, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QProgressBar, QPushButton, QRadioButton, QSizePolicy,
+    QVBoxLayout, QWidget,
 )
 
 from . import IME
 from .formati import KONCNICE
+from .narocnina import UKAZ
 from .shramba import mapa_podatkov
 
 KONZOLA = "https://platform.claude.com/settings/keys"
@@ -25,6 +27,10 @@ QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid {tiho}; bor
 QCheckBox::indicator:focus {{ border: 2px solid {poudarek}; }}
 QCheckBox::indicator:checked {{ background: {poudarek}; border-color: {poudarek}; image: url("{kljukica}"); }}
 QCheckBox::indicator:checked:disabled {{ background: {tiho}; border-color: {tiho}; }}
+QRadioButton {{ spacing: 8px; padding: 2px 0; font-weight: 600; }}
+QRadioButton::indicator {{ width: 14px; height: 14px; border: 1px solid {tiho}; border-radius: 8px; background: {polje}; margin: 1px; }}
+QRadioButton::indicator:focus {{ border: 2px solid {poudarek}; margin: 0; }}
+QRadioButton::indicator:checked {{ width: 6px; height: 6px; border: 5px solid {poudarek}; }}
 #naslov {{ font-size: 21px; font-weight: 600; }}
 #tiho {{ color: {tiho}; }}
 #napaka {{ color: {napaka}; }}
@@ -121,6 +127,10 @@ def odpri_pot(pot: Path):
 
 def dolarjev(znesek: float) -> str:
     return "manj kot 0,01 $" if znesek < 0.005 else f"{znesek:.2f} $".replace(".", ",")
+
+
+def strosek(znesek: float) -> str:
+    return f"Strošek: {dolarjev(znesek)}." if znesek else "Brez doplačila."
 
 
 def obseg(od: float, do: float) -> str:
@@ -288,7 +298,7 @@ class Kartica(QFrame):
         """p je povzetek dela (delo.py)."""
         self.id_dela, self.datoteke = id_dela, [Path(d) for d in p["datoteke"]]
         leto, mesec, dan = p["dan"].split("-")
-        deli = [f"Prevedeno {int(dan)}. {int(mesec)}. {leto}. Strošek: {dolarjev(p['cena'])}.", *p["opozorila"]]
+        deli = [f"Prevedeno {int(dan)}. {int(mesec)}. {leto}. {strosek(p['cena'])}", *p["opozorila"]]
         if p.get("pregledano"):             # prevodi iz starejše različice tega podatka nimajo
             deli.insert(1, "Pomen je pregledan še enkrat.")
         if p["neshranjeno"]:
@@ -312,8 +322,87 @@ class Kartica(QFrame):
                 w.deleteLater()
 
 
+class VnosNarocnine(QWidget):
+    """Koraki do povezave z naročnino. Prijava poteka v Claude Code in brskalniku, program je ne vidi."""
+    preveri = Signal()
+
+    def __init__(self):
+        super().__init__()
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(8)
+        v.addWidget(napis("1. Kopiraj ukaz. Namesti program Claude Code podjetja Anthropic in odpre prijavo.", "tiho"))
+        vrsta = QHBoxLayout()
+        self.ukaz = QLineEdit(UKAZ)
+        self.ukaz.setReadOnly(True)
+        self.ukaz.setCursorPosition(0)
+        self.ukaz.setAccessibleName("Ukaz za namestitev in prijavo")
+        vrsta.addWidget(self.ukaz, 1)
+        self.kopiraj = gumb("Kopiraj ukaz", self._kopiraj)
+        vrsta.addWidget(self.kopiraj)
+        v.addLayout(vrsta)
+        okno = "V meniju Start poišči Windows PowerShell in ga odpri" if sys.platform == "win32" else "Odpri Terminal (pritisni ⌘ in preslednico, nato vpiši Terminal)"
+        v.addWidget(napis(f"2. {okno}. Prilepi ukaz in pritisni Enter.<br>3. V brskalniku, ki se odpre, se prijavi z računom, na katerem imaš naročnino.<br>"
+                          "4. Vrni se sem in klikni:", "tiho"))
+        vrsta = QHBoxLayout()
+        self.gumb = gumb("Preveri povezavo", self.preveri.emit)
+        vrsta.addWidget(self.gumb)
+        self.stanje = napis("", "tiho")
+        vrsta.addWidget(self.stanje, 1)
+        v.addLayout(vrsta)
+
+    def _kopiraj(self):
+        self.ukaz.selectAll()
+        QApplication.clipboard().setText(UKAZ)
+        self.kopiraj.setText("Kopirano")
+
+    def pokazi(self, besedilo, napaka=False, dela=False):
+        nastavi_napis(self.stanje, besedilo, "napaka" if napaka else "tiho")
+        self.gumb.setEnabled(not dela)
+
+
+class Povezava(QWidget):
+    """Izbira, kako se plača Claude: z naročnino ali s ključem. Enaka je na prvi strani (dokler povezave ni) in v nastavitvah."""
+    nacin = Signal(str)
+
+    def __init__(self, kljuc: str, izbran: str):
+        super().__init__()
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(6)
+        self.narocnina, self.kljuc = VnosNarocnine(), VnosKljuca(kljuc)
+        skupina, self.izbire = QButtonGroup(self), {}
+        for ime, naslov, opis, vnos in (
+                ("narocnina", "Z naročnino na Claude, brez doplačila", "Za naročnike Pro, Max, Ultra in Team. Šteje se v isto omejitev kot tvoji pogovori s Claudom. "
+                 "Ko jo dosežeš, se program ustavi in pove, kdaj lahko nadaljuješ.", self.narocnina),
+                ("kljuc", "S ključem, plačilo po porabi", "Za en članek približno od 0,7 do 1,5 dolarja. Točnejšo oceno vidiš pred vsakim prevodom.", self.kljuc)):
+            izbira = self.izbire[ime] = QRadioButton(naslov)
+            skupina.addButton(izbira)
+            izbira.toggled.connect(lambda da, i=ime: da and self.nacin.emit(i))
+            v.addWidget(izbira)
+            okvir = QWidget()
+            o = QVBoxLayout(okvir)
+            o.setContentsMargins(26, 0, 0, 8)
+            o.setSpacing(8)
+            o.addWidget(napis(opis, "tiho"))
+            o.addWidget(vnos)
+            v.addWidget(okvir)
+        self.izberi(izbran)
+
+    def izberi(self, ime: str):
+        for i, vnos in (("narocnina", self.narocnina), ("kljuc", self.kljuc)):
+            self.izbire[i].blockSignals(True)
+            self.izbire[i].setChecked(i == ime)
+            self.izbire[i].blockSignals(False)
+            vnos.setVisible(i == ime)
+
+    def pokazi(self, besedilo, **kako):
+        for vnos in (self.narocnina, self.kljuc):
+            vnos.pokazi(besedilo, **kako)
+
+
 class VnosKljuca(QWidget):
-    """Trije koraki do ključa za Claude. Enak je na prvi strani (dokler ključa ni) in v nastavitvah."""
+    """Trije koraki do ključa za Claude."""
     shrani = Signal(str)
 
     def __init__(self, kljuc: str):

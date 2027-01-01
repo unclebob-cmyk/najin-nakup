@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from .claude import MODELI, RAZLICICA_NAVODIL, RAZLICICA_PREGLEDA, VZPOREDNO, NapakaPovezave, Preklicano, Zavrnjeno
+from .claude import MODELI, RAZLICICA_NAVODIL, RAZLICICA_PREGLEDA, NapakaPovezave, Preklicano, Zavrnjeno
 from .delo import PREGLED, Delo, Vrstica
 from .formati import ZAKLEP, NapakaDatoteke, odpri
 from .formati.txt import Txt
@@ -223,7 +223,7 @@ class Naloga:
         self._vzporedno([lambda s=s: self._svezenj(*s) for s in svezenji[1:]])
 
     def _vzporedno(self, dela):
-        with ThreadPoolExecutor(VZPOREDNO) as bazen:
+        with ThreadPoolExecutor(self.motor.vzporedno) as bazen:
             cakajo = {bazen.submit(d) for d in dela}
             try:
                 while cakajo:

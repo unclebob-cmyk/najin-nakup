@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from .claude import MODELI, PRIVZETI_MODEL, Poraba
+from .claude import MODELI, PRIVZETI_MODEL, VZPOREDNO, Poraba
 
 # Vse, kar je v preizkusnih datotekah, in njihov prevod. Program tega ne uporablja pri prevajanju tvojih dokumentov.
 PREVODI = {
@@ -23,6 +23,7 @@ PREVODI = {
 
 class NadomestniMotor:
     """Enake metode kot ClaudeMotor, a brez interneta: zna samo stavke iz preizkusnih datotek."""
+    vzporedno = VZPOREDNO
 
     def __init__(self, prevedi=PREVODI.__getitem__):
         self.model, self.poraba = MODELI[PRIVZETI_MODEL], Poraba()

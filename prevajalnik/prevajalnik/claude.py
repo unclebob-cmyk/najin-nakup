@@ -27,7 +27,7 @@ class Model:
 
 MODELI = {m.oznaka: m for m in (
     Model("claude-opus-5-6", "Claude Opus 5.6", "najboljša kakovost", 4, 20, 5, 0.20),
-    Model("claude-sonnet-5-6", "Claude Sonnet 5.6", "približno pol cene", 2, 10, 2.5, 0.10),
+    Model("claude-sonnet-5-6", "Claude Sonnet 5.6", "približno pol manjša poraba", 2, 10, 2.5, 0.10),
 )}
 PRIVZETI_MODEL = "claude-opus-5-6"
 RAZLICICA_NAVODIL = 3      # povečaj ob spremembi navodil, da se prejšnji prevodi iz spomina ne uporabijo več
@@ -187,6 +187,7 @@ class Poraba:
 
 class ClaudeMotor:
     """Vse, kar program pošlje Claudu. Preizkusi uporabljajo nadomestni motor z istimi metodami."""
+    vzporedno = VZPOREDNO
 
     def __init__(self, kljuc: str | None, model: str = PRIVZETI_MODEL, preklic: threading.Event | None = None):
         self.model = MODELI[model]

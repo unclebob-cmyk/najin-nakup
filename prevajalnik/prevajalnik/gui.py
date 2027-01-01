@@ -17,8 +17,9 @@ from .delavci import Branje, Delavec, Opravilo
 from .delo import Delo
 from .formati import KONCNICE
 from .gradniki import (
-    SVETLO, TEMNO, Kartica, Odlaganje, VnosKljuca, dolarjev, gumb, ikona, nastavi_napis, napis, obseg, odpri_pot, pripravi_aplikacijo,
+    SVETLO, TEMNO, Kartica, Odlaganje, Povezava, gumb, ikona, nastavi_napis, napis, obseg, odpri_pot, pripravi_aplikacijo, strosek,
 )
+from .narocnina import NarocninaMotor
 from .okno_pregled import PregledOkno
 from .prevod import Moznosti, kljuc_porabe, oceni, prevedi_besedilo
 from .shramba import Nastavitve, Slovarcek, Spomin, mapa_podatkov, preberi_kljuc, shrani_kljuc
@@ -184,12 +185,14 @@ class Okno(QMainWindow):
         self.setAcceptDrops(True)
         self.n, self.slovarcek, self.spomin = Nastavitve(), Slovarcek(), Spomin()
         self.kljuc = preberi_kljuc()
-        self.motor = motor or (lambda preklic: ClaudeMotor(self.kljuc, self.n["model"], preklic))
+        self.n["nacin"] = self.n["nacin"] or ("kljuc" if self.kljuc else "narocnina")
+        self.motor = motor or (lambda preklic: NarocninaMotor(self.n["model"], preklic) if self._z_narocnino() else
+                               ClaudeMotor(self.kljuc, self.n["model"], preklic))
         self.kartice: list[Kartica] = []
         self.branja: list[Branje] = []
         self.pregledi: dict[str, PregledOkno] = {}
         self.delavec = self.nit = self.preverjanje = self.besedilno = None
-        self.vnosi: list[VnosKljuca] = []
+        self.povezave: list[Povezava] = []
         self.podrocja: list[PoljePodrocja] = []
         self.stikala_pregleda: list[QCheckBox] = []
         self.zavihki = QTabWidget()
@@ -219,7 +222,7 @@ class Okno(QMainWindow):
 
     def _stikalo_pregleda(self) -> QCheckBox:
         s = QCheckBox("Po prevodu naj Claude še enkrat preveri pomen")
-        s.setToolTip("Prevod primerja z izvirnikom in označi izpuščena zanikanja, zamenjan pomen in dvomljive izraze. Prevod je zato dražji.")
+        s.setToolTip("Prevod primerja z izvirnikom in označi izpuščena zanikanja, zamenjan pomen in dvomljive izraze. Poraba je zato večja.")
         s.setChecked(self.n["drugi_pregled"])
         s.toggled.connect(self._drugi_pregled)
         self.stikala_pregleda.append(s)
@@ -240,9 +243,14 @@ class Okno(QMainWindow):
         z = QVBoxLayout(self.zacetek)
         z.setContentsMargins(16, 14, 16, 14)
         z.addWidget(napis("Najprej poveži program s Claudom", "odsek"))
-        z.addWidget(napis("Prevaja Claude, ki ga plačaš po porabi. Ocena za en članek: od 0,7 do 1,5 dolarja. Točnejšo oceno vidiš pred vsakim prevodom.", "tiho"))
-        z.addWidget(self._vnos_kljuca())
+        z.addWidget(self._povezava())
         v.addWidget(self.zacetek)
+        self.povezi = QFrame(objectName="okvir")
+        vrsta = QHBoxLayout(self.povezi)
+        vrsta.setContentsMargins(16, 10, 16, 10)
+        vrsta.addWidget(napis("Program še ni povezan s Claudom.", "opozorilo"), 1)
+        vrsta.addWidget(gumb("Poveži", lambda: self.zavihki.setCurrentIndex(NASTAVITVE)))
+        v.addWidget(self.povezi)
         self.odlaganje = Odlaganje()
         self.odlaganje.datoteke.connect(self.dodaj)
         v.addWidget(self.odlaganje)
@@ -391,7 +399,9 @@ class Okno(QMainWindow):
     def _osvezi(self):
         dela, cakajo = self.nit is not None, self._cakajo()
         nove = [k for k in self.kartice if k.stanje != "koncano"]
-        self.zacetek.setVisible(not self.kljuc)
+        povezano = bool(self.n["povezano"] if self._z_narocnino() else self.kljuc)
+        self.zacetek.setVisible(not povezano and not self.kartice)
+        self.povezi.setVisible(not povezano and bool(self.kartice) and not dela)
         self.prazno.setVisible(not self.kartice)
         self.naslov_koncanih.setVisible(len(nove) < len(self.kartice))
         self.odlaganje.strni(bool(self.kartice))
@@ -409,6 +419,8 @@ class Okno(QMainWindow):
         self.zavihki.setTabEnabled(NASTAVITVE, not dela)
         if dela:
             self.ocena.setText("Program lahko medtem pomanjšaš.")
+        elif cakajo and self._z_narocnino():
+            self.ocena.setText("Brez doplačila, šteje se v tvojo naročnino.")
         elif cakajo:
             cene = [oceni(k.dokument.obseg, self.n["model"], self.n["poraba"], self.n["drugi_pregled"]) for k in cakajo]
             self.ocena.setText(f"Ocena stroška: {obseg(sum(c[0] for c in cene), sum(c[1] for c in cene))}")
@@ -417,8 +429,8 @@ class Okno(QMainWindow):
 
     def _prevzemi_kljuc(self):
         """Prilepljen, a še ne shranjen ključ shrani kar sam."""
-        for vnos in self.vnosi:
-            if (vpisan := vnos.polje.text().strip()) and vpisan != self.kljuc:
+        for p in [] if self._z_narocnino() else self.povezave:
+            if (vpisan := p.kljuc.polje.text().strip()) and vpisan != self.kljuc:
                 return self._nov_kljuc(vpisan)
 
     def _prevedi(self):
@@ -466,6 +478,8 @@ class Okno(QMainWindow):
         k.pokazi_delo(delo.id, delo.povzetek())
         self.nove.removeWidget(k)
         self.koncane.insertWidget(0, k)
+        if rezultat.znakov and self._z_narocnino():
+            self._povezano()
         if rezultat.znakov > 2000 and delo.cena > 0:
             kljuc = kljuc_porabe(self.n["model"], delo.pregledano)
             znakov, usd = self.n["poraba"].get(kljuc, (0, 0))
@@ -594,7 +608,7 @@ class Okno(QMainWindow):
         self._besedilo_koncano()
         prevod, opozorila, cena = izid
         self.slovenski.setPlainText(prevod)
-        nastavi_napis(self.stanje_besedila, "\n".join([*opozorila, f"Strošek: {dolarjev(cena)}."]), "opozorilo" if opozorila else "tiho")
+        nastavi_napis(self.stanje_besedila, "\n".join([*opozorila, strosek(cena)]), "opozorilo" if opozorila else "tiho")
         self._osvezi_besedilo()
 
     def _besedilo_napaka(self, napaka):
@@ -711,20 +725,36 @@ class Okno(QMainWindow):
 
     # ---------- zavihek Nastavitve ----------
 
-    def _vnos_kljuca(self) -> VnosKljuca:
-        vnos = VnosKljuca(self.kljuc)
-        vnos.shrani.connect(self._preveri_kljuc)
-        self.vnosi.append(vnos)
-        return vnos
+    def _z_narocnino(self) -> bool:
+        return self.n["nacin"] == "narocnina"
+
+    def _povezava(self) -> Povezava:
+        p = Povezava(self.kljuc, self.n["nacin"])
+        p.nacin.connect(self._nacin)
+        p.kljuc.shrani.connect(self._preveri_kljuc)
+        p.narocnina.preveri.connect(self._preveri_povezavo)
+        self.povezave.append(p)
+        return p
+
+    def _nacin(self, nacin):
+        self.n["nacin"] = nacin
+        self.n.shrani()
+        for p in self.povezave:
+            p.izberi(nacin)
+            p.pokazi("")
+        self._osvezi()
+
+    def _povezano(self):
+        self.n["povezano"] = True
+        self.n.shrani()
 
     def _nastavitve(self):
         vsebina, v = stran(8)
         v.addWidget(napis("Povezava s Claudom", "odsek"))
-        v.addWidget(napis("Prevaja Claude, ki ga plačaš po porabi. Naročnina na aplikacijo Claude tega ne vključuje.", "tiho"))
-        v.addWidget(self._vnos_kljuca())
+        v.addWidget(self._povezava())
 
         v.addSpacing(16)
-        v.addWidget(napis("Kakovost in cena", "odsek"))
+        v.addWidget(napis("Kakovost in poraba", "odsek"))
         self.model = QComboBox()
         for m in MODELI.values():
             self.model.addItem(f"{m.ime} ({m.opis})", m.oznaka)
@@ -758,6 +788,10 @@ class Okno(QMainWindow):
         v.addWidget(napis("Zasebnost", "odsek"))
         v.addWidget(napis("Besedilo se za prevod pošlje podjetju Anthropic (Claude). Zahteve modelu Opus 5.6 tam hranijo do 30 dni. "
                           "Iz kliničnih poročil in zapisov pogovorov pred prevodom odstrani imena in druge podatke, po katerih bi se dalo osebo prepoznati.", "tiho"))
+        zasebnost = napis('Če prevajaš z osebno naročnino (Pro, Max, Ultra), v <a href="https://claude.ai/settings/data-privacy-controls">nastavitvah zasebnosti '
+                          "na claude.ai</a> preveri, da je uporaba tvojih podatkov za izboljševanje modelov izklopljena.", "tiho")
+        zasebnost.setOpenExternalLinks(True)
+        v.addWidget(zasebnost)
         v.addWidget(napis("Ključ, slovarček, popravki in prevedeni odstavki so samo na tem računalniku.", "tiho"))
         vrsta = QHBoxLayout()
         vrsta.addWidget(gumb("Izbriši shranjene prevode", self._pocisti))
@@ -772,30 +806,35 @@ class Okno(QMainWindow):
     def _nov_kljuc(self, kljuc):
         self.kljuc = kljuc
         shrani_kljuc(kljuc)
-        for vnos in self.vnosi:
-            vnos.polje.setText(kljuc)
+        for p in self.povezave:
+            p.kljuc.polje.setText(kljuc)
 
     def _preveri_kljuc(self, kljuc):
         self._nov_kljuc(kljuc)
         if not kljuc:
-            self._pokazi_kljuc("Ključ je izbrisan.")
+            self._pokazi_povezavo("Ključ je izbrisan.")
             return self._osvezi()
-        self._pokazi_kljuc("Preverjam …", dela=True)
+        self._preveri_povezavo()
+
+    def _preveri_povezavo(self):
+        self._pokazi_povezavo("Preverjam …", dela=True)
         self.preverjanje = Opravilo(lambda preklic: self.motor(preklic).preveri_kljuc(), self)
-        self.preverjanje.uspeh.connect(self._kljuc_deluje)
-        self.preverjanje.neuspeh.connect(self._kljuc_ne_deluje)
+        self.preverjanje.uspeh.connect(self._povezava_deluje)
+        self.preverjanje.neuspeh.connect(self._povezava_ne_deluje)
         self.preverjanje.start()
 
-    def _pokazi_kljuc(self, besedilo, **kako):
-        for vnos in self.vnosi:
-            vnos.pokazi(besedilo, **kako)
+    def _pokazi_povezavo(self, besedilo, **kako):
+        for p in self.povezave:
+            p.pokazi(besedilo, **kako)
 
-    def _kljuc_deluje(self, _):
-        self._pokazi_kljuc("Ključ deluje in je shranjen.")
+    def _povezava_deluje(self, _):
+        if self._z_narocnino():
+            self._povezano()
+        self._pokazi_povezavo("Povezava z naročnino deluje." if self._z_narocnino() else "Ključ deluje in je shranjen.")
         self._osvezi()
 
-    def _kljuc_ne_deluje(self, napaka):
-        self._pokazi_kljuc(napaka, napaka=True)
+    def _povezava_ne_deluje(self, napaka):
+        self._pokazi_povezavo(napaka, napaka=True)
 
     def _model(self):
         self.n["model"] = self.model.currentData()
@@ -816,7 +855,7 @@ class Okno(QMainWindow):
         if self.pregledi:
             return QMessageBox.information(self, IME, "Najprej zapri okna za pregled.")
         odgovor = QMessageBox.question(self, IME, "Izbrišem seznam prevodov, ročne popravke in shranjene odstavke? Prevedene datoteke ostanejo. "
-                                       "Ob ponovnem prevajanju istega dokumenta bo treba vse znova plačati.")
+                                       "Ob ponovnem prevajanju istega dokumenta bo treba vse prevesti znova.")
         if odgovor == QMessageBox.Yes:
             self.spomin.pocisti()
             for k in [k for k in self.kartice if k.stanje == "koncano"]:

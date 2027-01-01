@@ -19,7 +19,15 @@ Starejše datoteke .doc in .ppt najprej odpri v Wordu ali PowerPointu in jih shr
 2. Razširi preneseni zip in zaženi program.
    - **Windows** ob prvem zagonu opozori, da programa ne pozna, ker ni plačljivo podpisan. Klikni **Več informacij** in **Vseeno zaženi**.
    - **Mac:** program povleci med aplikacije in ga odpri. Ko ga sistem zavrne, pojdi v **Sistemske nastavitve → Zasebnost in varnost** in klikni **Vseeno odpri**.
-3. Na prvi strani programa prilepi ključ za Claude API. Ustvariš ga na [platform.claude.com](https://platform.claude.com/settings/keys), kjer naložiš tudi dobroimetje. Naročnina na aplikacijo Claude tega ne vključuje.
+3. Na prvi strani programa izberi, kako ga povežeš s Claudom:
+
+| | Z naročnino, brez doplačila | S ključem, plačilo po porabi |
+|---|---|---|
+| Kaj potrebuješ | naročnino Pro, Max, Ultra ali Team | račun na [platform.claude.com](https://platform.claude.com/settings/keys) z dobroimetjem |
+| Kako povežeš | Kopiraj ukaz iz programa in ga prilepi v Windows PowerShell oziroma Terminal. Namesti Claude Code in odpre prijavo v brskalniku. | V program prilepi ključ. |
+| Omejitev | Šteje se v isto omejitev kot pogovori s Claudom. Ko jo dosežeš, program pove, kdaj lahko nadaljuješ. | Kolikor je dobroimetja. |
+
+Brezplačni račun Claude ne zadošča. Naročniki Max, Ultra in Team lahko vsak mesec prevzamejo tudi [brezplačno dobroimetje za ključ](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans).
 
 ## Uporaba
 
@@ -27,7 +35,7 @@ Program ima štiri zavihke.
 
 **Dokumenti**
 
-1. Datoteke povleci v okno, izberi področje in klikni **Prevedi**. Pred tem vidiš oceno stroška.
+1. Datoteke povleci v okno, izberi področje in klikni **Prevedi**. Če plačuješ po porabi, pred tem vidiš oceno stroška.
 2. Prevod se shrani ob izvirnik z dodatkom »(slovensko)«. Izvirnik ostane nespremenjen.
 3. **Preglej in popravi** odpre okno z izvirnikom in prevodom drug ob drugem. Odstavki, ki jih je program označil (glej [Kako program preverja prevod](#kako-program-preverja-prevod)), so zbrani pod **Za preverjanje**. Besedilo popraviš kar v oknu, odstavek lahko pustiš prevesti drugače (npr. »krajše povedi«) ali zamenjaš izraz v celem dokumentu. Z **Vpiši popravke v dokument** se popravki zapišejo v prevedeno datoteko.
 
@@ -37,9 +45,9 @@ Prevedeni dokumenti ostanejo na seznamu tudi po zaprtju programa. Če pred prevo
 
 **Izrazi:** vgrajeni izrazi za psihologijo in tvoj slovarček. Če izraz v tabeli popraviš, se shrani v tvoj slovarček in ima od takrat prednost. Seznam lahko uvoziš iz Excela (shranjen kot CSV).
 
-**Nastavitve:** ključ, model, dodatna navodila za prevod, mapa za prevode.
+**Nastavitve:** povezava s Claudom, model, dodatna navodila za prevod, mapa za prevode.
 
-Če se prevajanje prekine, klikni Prevedi še enkrat. Že prevedeni odstavki so shranjeni in se ne plačajo znova.
+Če se prevajanje prekine, klikni Prevedi še enkrat. Že prevedeni odstavki so shranjeni in se ne prevajajo znova.
 
 ## Od kod prevodi in izrazi
 
@@ -63,8 +71,9 @@ Strojni prevod pred objavo ali strokovno rabo vedno preglej, posebej številke, 
 
 ## Strošek in zasebnost
 
-- Plačaš porabo pri Claudu. Groba ocena za knjigo s 300 stranmi je z drugim pregledom od 7 do 16 dolarjev, brez njega pa od 5 do 11 dolarjev z modelom Opus 5.6 in približno pol manj s Sonnet 5.6. Program po prvih prevodih ceno ocenjuje po dejanski porabi.
-- Besedilo dokumentov se pošlje podjetju Anthropic. Opus 5.6 zahteva 30-dnevno hrambo zahtev. Iz kliničnih poročil in zapisov pogovorov pred prevodom odstrani podatke, po katerih bi se dalo osebo prepoznati.
+- **Z naročnino** ni doplačila. Program zažene Claude Code s tvojo prijavo, ki je sam ne vidi, in ne uporabi nobenega ključa. Če imaš pri Claudu vklopljeno plačljivo dodatno porabo (Settings → Usage → Usage credits) in bi začel zaračunavati, se program ustavi, zaračuna pa se lahko kos besedila, ki se takrat že prevaja. Da se to ne more zgoditi, jo izklopi. Ta način je namenjen osebni rabi, zato naj se vsak prijavi s svojim računom.
+- **S ključem** plačaš porabo. Groba ocena za knjigo s 300 stranmi je z drugim pregledom od 7 do 16 dolarjev, brez njega pa od 5 do 11 dolarjev z modelom Opus 5.6 in približno pol manj s Sonnet 5.6. Program po prvih prevodih ceno ocenjuje po dejanski porabi.
+- Besedilo dokumentov se pošlje podjetju Anthropic. Opus 5.6 zahteva 30-dnevno hrambo zahtev. Iz kliničnih poročil in zapisov pogovorov pred prevodom odstrani podatke, po katerih bi se dalo osebo prepoznati. Pri osebni naročnini (Pro, Max, Ultra) v [nastavitvah zasebnosti](https://claude.ai/settings/data-privacy-controls) preveri, da je uporaba podatkov za izboljševanje modelov izklopljena.
 - Ključ je v Upravitelju poverilnic (Windows) oziroma Verigi ključev (Mac). Slovarček, popravki in prevedeni odstavki so samo na tvojem računalniku.
 
 ## Za razvoj

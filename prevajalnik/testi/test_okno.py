@@ -62,6 +62,8 @@ def test_vec_datotek_pdf_hkrati_in_znova(o, tmp_path):
     poti = [pdf(tmp_path / f"{n}.pdf", [[((50, 60, 500, 120), f"<p>Measured values of the sample number {n}.{i}</p>")] for i in range(15)]) for n in range(6)]
     o.okno.dodaj(poti)
     o.pocakaj(lambda: all(k.stanje == "pripravljeno" for k in o.okno.kartice))
+    assert "Brez doplačila" in o.okno.ocena.text()
+    o.okno.povezave[1].izbire["kljuc"].click()
     assert "Ocena stroška" in o.okno.ocena.text() and o.okno.prevedi.text() == "Prevedi vse (6)" and o.okno.pdf.isVisible()
     o.okno._prevedi()
     o.pocakaj(lambda: not o.okno.nit)
@@ -79,10 +81,11 @@ def test_po_napaki_lahko_znova_in_kljuc_se_shrani(o, tmp_path):
     (tmp_path / "a.txt").write_text("Measured values of the sample.\n", "utf-8")
     assert o.okno.zacetek.isVisible()
     o.napake = ["Ni povezave s Claudom."]
-    o.okno.vnosi[0].polje.setText(" sk-ant-prilepljen ")
+    o.okno.povezave[0].izbire["kljuc"].click()
+    o.okno.povezave[0].kljuc.polje.setText(" sk-ant-prilepljen ")
     o.prevedi_datoteke(tmp_path / "a.txt")
     assert o.okno.kartice[0].opis.text() == "Ni povezave s Claudom." and o.okno.prevedi.isEnabled()
-    assert o.okno.kljuc == preberi_kljuc() == o.okno.vnosi[1].polje.text() == "sk-ant-prilepljen" and not o.okno.zacetek.isVisible()
+    assert o.okno.kljuc == preberi_kljuc() == o.okno.povezave[1].kljuc.polje.text() == "sk-ant-prilepljen" and not o.okno.zacetek.isVisible()
     o.okno._prevedi()
     o.pocakaj(lambda: not o.okno.nit)
     assert o.okno.kartice[0].stanje == "koncano"
@@ -144,7 +147,7 @@ def test_besedilo(o):
     assert o.okno.prevedi_besedilo.isEnabled() and not o.okno.kopiraj.isEnabled()
     o.okno._prevedi_besedilo()
     o.pocakaj(lambda: not o.okno.besedilno)
-    assert "patients" not in o.okno.slovenski.toPlainText() and "Strošek" in o.okno.stanje_besedila.text() and o.okno.kopiraj.isEnabled()
+    assert "patients" not in o.okno.slovenski.toPlainText() and o.okno.stanje_besedila.text() == "Brez doplačila." and o.okno.kopiraj.isEnabled()
 
 
 def test_izrazi_popravek_vgrajenega(o):
@@ -215,3 +218,23 @@ def test_namig_pove_vir_in_druge_oblike(o):
     t = gui.TabelaIzrazov(gui.oznaci([("social support", "socialna opora"), ("hippocampus", "hipokampus")]))
     assert t.item(0, 2).text() == "preverjen" and "dk.um.si" in t.item(0, 2).toolTip() and "V rabi je tudi: socialna podpora" in t.item(0, 2).toolTip()
     assert t.item(1, 2).text() == "vgrajen" and t.item(1, 2).toolTip() == ""
+
+
+def test_izbira_placila(o):
+    prva, druga = o.okno.povezave
+    assert prva.izbire["narocnina"].isChecked() and prva.narocnina.isVisible() and not prva.kljuc.isVisible() and o.okno.zacetek.isVisible()
+    o.napake = ["Claude Code na tem računalniku še ni nameščen."]
+    prva.narocnina.gumb.click()
+    o.pocakaj(lambda: "ni nameščen" in prva.narocnina.stanje.text())
+    assert o.okno.zacetek.isVisible() and prva.narocnina.gumb.isEnabled()
+    o.okno.motor = lambda preklic: type("M", (), {"preveri_kljuc": lambda self: None})()
+    prva.narocnina.gumb.click()
+    o.pocakaj(lambda: "deluje" in druga.narocnina.stanje.text())
+    assert not o.okno.zacetek.isVisible() and o.okno.n["povezano"]
+    druga.izbire["kljuc"].click()
+    assert o.okno.zacetek.isVisible() and not o.okno.povezi.isVisible() and prva.izbire["kljuc"].isChecked() and prva.kljuc.isVisible()       # ključa še ni
+    novo = gui.Okno()
+    assert novo.n["nacin"] == "kljuc" and type(novo.motor(None)).__name__ == "ClaudeMotor"
+    novo.povezave[1].izbire["narocnina"].click()
+    assert type(novo.motor(None)).__name__ == "NarocninaMotor" and not novo.zacetek.isVisible()
+    novo.close()
