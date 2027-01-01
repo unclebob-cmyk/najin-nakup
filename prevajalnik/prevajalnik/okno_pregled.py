@@ -15,7 +15,7 @@ from .delavci import Opravilo
 from .delo import Delo
 from .formati import prosta_pot
 from .gradniki import gumb, gumb_z_menijem, nastavi_napis, napis, odpri_pot
-from .prevod import prevedi_znova
+from .prevod import preveri_pomen, prevedi_znova
 from .segment import brez_oznak, razcleni
 from .shramba import izrazi_v_besedilu
 
@@ -230,7 +230,7 @@ class PregledOkno(QMainWindow):
         zgoraj.addWidget(self.iskanje, 1)
         zgoraj.addWidget(self.katere)
         zgoraj.addSpacing(12)
-        self.vec = gumb_z_menijem("Več", [("Odpri prevedeno datoteko", lambda: odpri_pot(self.delo.datoteke[0])), ("Shrani primerjavo za tisk ali pošiljanje", self._primerjava)])
+        self.vec = gumb_z_menijem("Več", [("Preveri pomen celega prevoda", self._preveri_pomen), ("Odpri prevedeno datoteko", lambda: odpri_pot(self.delo.datoteke[0])), ("Shrani primerjavo za tisk ali pošiljanje", self._primerjava)])
         self.vpisi = gumb("Vpiši popravke v dokument", self._vpisi, "glavni")
         zgoraj.addWidget(self.vec)
         zgoraj.addWidget(self.vpisi)
@@ -333,7 +333,8 @@ class PregledOkno(QMainWindow):
         self.izvirnik.setPlainText(brez_oznak(v.izvirnik) if v else "")
         self.prevod.nastavi(v.prevod or "" if v else "")
         self._prikazano = self.prevod.besedilo()
-        nastavi_napis(self.opozorilo, " ".join(dict.fromkeys(v.opozorila)) if v else "", "opozorilo")
+        nastavi_napis(self.opozorilo, "\n".join(dict.fromkeys(v.opozorila)) if v else "", "opozorilo")
+        self.drugace.setText("Popravi po opombi …" if v and v.opombe else "Prevedi drugače …")
         self.opozorilo.setVisible(bool(v and v.opozorila))
         self.legenda.setVisible(bool(v and brez_oznak(v.izvirnik) != v.izvirnik))
 
@@ -414,8 +415,31 @@ class PregledOkno(QMainWindow):
         self._osvezi()
 
     def _prevedi(self, indeksi, zelja, besedilo):
-        self._zazeni(lambda preklic: prevedi_znova(self.delo, indeksi, self.motor(preklic), self.spomin, zelja, preklic), self._prevedeno, besedilo)
+        self._s_claudom(lambda motor, preklic: prevedi_znova(self.delo, indeksi, motor, self.spomin, zelja, preklic), self._prevedeno, besedilo)
+
+    def _s_claudom(self, delo, po_uspehu, besedilo):
+        def s_stroskom(preklic):
+            motor = self.motor(preklic)
+            izid = delo(motor, preklic)
+            if cena := motor.poraba.cena(motor.model):
+                self.delo.cena += cena
+                self.delo.shrani(self.spomin)
+            return izid
+        self._zazeni(s_stroskom, po_uspehu, besedilo)
         self.prekini.show()
+
+    def _preveri_pomen(self):
+        self._shrani_odstavek()
+        self._s_claudom(lambda motor, preklic: preveri_pomen(self.delo, motor, self.spomin, preklic), self._preverjeno,
+                        "Claude primerja prevod z izvirnikom …")
+
+    def _preverjeno(self, oznacene):
+        self.model.osvezi(range(len(self.delo.vrstice)))
+        self.katere.setCurrentIndex(1 if oznacene else self.katere.currentIndex())
+        self._filtriraj()
+        self._prikazi(self.vrstica)
+        self._povej(f"Pregled je končan. Odstavkov z opombo: {len(oznacene)}." if oznacene else
+                    "Pregled je končan, pomenskih napak ni našel. Tudi ta pregled lahko kaj spregleda.")
 
     def _prevedeno(self, spremenjene):
         self.model.osvezi(spremenjene)
@@ -423,7 +447,8 @@ class PregledOkno(QMainWindow):
         self._povej(f"Na novo prevedenih odstavkov: {len(spremenjene)}." if spremenjene else "Odstavka ni bilo mogoče prevesti drugače.", not spremenjene)
 
     def _drugace(self):
-        zelja, da = QInputDialog.getText(self, "Prevedi drugače", "Kaj naj bo drugače? Na primer: krajše, bolj dobesedno, »score« naj bo dosežek.")
+        zelja, da = QInputDialog.getText(self, "Prevedi drugače", "Kaj naj bo drugače? Na primer: krajše, bolj dobesedno, »score« naj bo dosežek.",
+                                          text=" ".join(self.delo.vrstice[self.vrstica].opombe))
         if da and zelja.strip():
             self._shrani_odstavek()
             self._prevedi([self.vrstica], zelja.strip(), "Prevajam odstavek …")

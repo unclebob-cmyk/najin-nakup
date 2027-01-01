@@ -29,7 +29,7 @@ Program ima štiri zavihke.
 
 1. Datoteke povleci v okno, izberi področje in klikni **Prevedi**. Pred tem vidiš oceno stroška.
 2. Prevod se shrani ob izvirnik z dodatkom »(slovensko)«. Izvirnik ostane nespremenjen.
-3. **Preglej in popravi** odpre okno z izvirnikom in prevodom drug ob drugem. Odstavki, pri katerih se ne ujemajo številke, prevod morda ni v slovenščini ali je precej krajši od izvirnika, so zbrani pod **Za preverjanje**. Besedilo popraviš kar v oknu, odstavek lahko pustiš prevesti drugače (npr. »krajše povedi«) ali zamenjaš izraz v celem dokumentu. Z **Vpiši popravke v dokument** se popravki zapišejo v prevedeno datoteko.
+3. **Preglej in popravi** odpre okno z izvirnikom in prevodom drug ob drugem. Odstavki, ki jih je program označil (glej [Kako program preverja prevod](#kako-program-preverja-prevod)), so zbrani pod **Za preverjanje**. Besedilo popraviš kar v oknu, odstavek lahko pustiš prevesti drugače (npr. »krajše povedi«) ali zamenjaš izraz v celem dokumentu. Z **Vpiši popravke v dokument** se popravki zapišejo v prevedeno datoteko.
 
 Prevedeni dokumenti ostanejo na seznamu tudi po zaprtju programa. Če pred prevodom želiš potrditi strokovne izraze, obkljukaj **Pred prevodom mi pokaži strokovne izraze**.
 
@@ -51,11 +51,19 @@ Prevaja Claude. Program ne išče po spletu in ne uporablja podatkovnih zbirk pr
 
 Seznam literature ostane v izvirniku. Prevedeno ime ali postavka vprašalnika ni uradna slovenska priredba, zato pred uporabo preveri, ali ta obstaja.
 
+## Kako program preverja prevod
+
+**Sam, brez dodatnih stroškov:** ali so v prevodu vse številke, ali je besedilo v slovenščini in ni sumljivo kratko, ali so ostale slike in opombe ter ali so uporabljeni izrazi iz slovarčka in z vgrajenega seznama (v katerem koli sklonu).
+
+**Drugi pregled pomena:** Claude v ločenem klicu prevod primerja z izvirnikom in označi spremenjen pomen, izpuščeno zanikanje, obrnjeno smer povezave, izpuščen ali dodan podatek, preveč gotovo trditev in dvomljiv izraz. K opombi napiše razlago in predlog; z **Popravi po opombi** odstavek prevede znova. Besedila ne spreminja sam. Pregled izklopiš pred prevodom, za starejši prevod pa ga zaženeš v oknu za pregled pod **Več → Preveri pomen celega prevoda**.
+
+Odstavek brez oznake ni nujno pravilen: tudi drugi pregled dela isti model in lahko kaj spregleda. Skeniranih strani in ročno popravljenih odstavkov ne zajema.
+
 Strojni prevod pred objavo ali strokovno rabo vedno preglej, posebej številke, diagnoze in odmerke.
 
 ## Strošek in zasebnost
 
-- Plačaš porabo pri Claudu. Groba ocena za knjigo s 300 stranmi je od 5 do 12 dolarjev z modelom Opus 5.6 in približno pol manj s Sonnet 5.6. Program po prvih prevodih ceno ocenjuje po dejanski porabi.
+- Plačaš porabo pri Claudu. Groba ocena za knjigo s 300 stranmi je z drugim pregledom od 7 do 16 dolarjev, brez njega pa od 5 do 11 dolarjev z modelom Opus 5.6 in približno pol manj s Sonnet 5.6. Program po prvih prevodih ceno ocenjuje po dejanski porabi.
 - Besedilo dokumentov se pošlje podjetju Anthropic. Opus 5.6 zahteva 30-dnevno hrambo zahtev. Iz kliničnih poročil in zapisov pogovorov pred prevodom odstrani podatke, po katerih bi se dalo osebo prepoznati.
 - Ključ je v Upravitelju poverilnic (Windows) oziroma Verigi ključev (Mac). Slovarček, popravki in prevedeni odstavki so samo na tvojem računalniku.
 
@@ -75,6 +83,7 @@ Brez ključa v nastavitvah program uporabi prijavo iz okolja: `ant auth login` a
 - `prevajalnik/segment.py`: odstavek kot besedilo z oznakami `<g1>…</g1>` (oblika) in `<x1/>` (slika, opomba, enačba) ter njihovo preverjanje
 - `prevajalnik/formati/`: branje in zapisovanje datotek
 - `prevajalnik/prevod.py`: potek prevajanja, svežnji in spomin
+- `prevajalnik/preverjanje.py`: ali so v prevodu uporabljeni dogovorjeni izrazi
 - `prevajalnik/delo.py`: shranjen prevod, popravki in vpis v datoteko
 - `prevajalnik/stroka.py`, `prevajalnik/podatki/`: področja, pravila in vgrajeni izrazi
 - `prevajalnik/claude.py`: navodila za model, klici in napake; tu so tudi cene modelov

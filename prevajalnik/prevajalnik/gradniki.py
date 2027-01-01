@@ -276,10 +276,10 @@ class Kartica(QFrame):
         self.nalepka.hide()
 
     def napredek(self, faza, delez):
-        if faza == "Prevajam":
+        if faza in ("Prevajam", "Preverjam pomen"):
             self.vrstica.setRange(0, 1000)
             self.vrstica.setValue(int(delez * 1000))
-            self.nastavi("dela", f"Prevajam, {int(delez * 100)} %")
+            self.nastavi("dela", f"{faza}, {int(delez * 100)} %")
         else:
             self.vrstica.setRange(0, 0 if faza != "Čakam na pregled izrazov" else 1000)
             self.nastavi("dela", f"{faza} …")
@@ -289,6 +289,8 @@ class Kartica(QFrame):
         self.id_dela, self.datoteke = id_dela, [Path(d) for d in p["datoteke"]]
         leto, mesec, dan = p["dan"].split("-")
         deli = [f"Prevedeno {int(dan)}. {int(mesec)}. {leto}. Strošek: {dolarjev(p['cena'])}.", *p["opozorila"]]
+        if p.get("pregledano"):             # prevodi iz starejše različice tega podatka nimajo
+            deli.insert(1, "Pomen je pregledan še enkrat.")
         if p["neshranjeno"]:
             deli.insert(1, "Popravki še niso vpisani v dokument.")
         self.nastavi("koncano", " ".join(deli))

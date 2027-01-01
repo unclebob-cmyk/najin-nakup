@@ -26,7 +26,7 @@ class NadomestniMotor:
 
     def __init__(self, prevedi=PREVODI.__getitem__):
         self.model, self.poraba = MODELI[PRIVZETI_MODEL], Poraba()
-        self._prevedi, self.klici, self.sistem = prevedi, [], ()
+        self._prevedi, self.klici, self.pregledi, self.sistem = prevedi, [], [], ()
 
     def pripravi(self, *deli):
         self.sistem = deli
@@ -34,6 +34,10 @@ class NadomestniMotor:
     def prevedi(self, odseki, prej, opomba=""):
         self.klici.append((odseki, prej, opomba))
         return {o["id"]: self._prevedi(o["text"]) for o in odseki}
+
+    def preglej(self, odseki, prej):
+        self.pregledi.append((odseki, prej))
+        return []
 
     def izrazi(self, besedilo):
         return "preizkus", [("sample", "vzorec")]
@@ -80,7 +84,7 @@ def samotest() -> int:
         mapa = Path(m)
         spomin = Spomin(mapa / "spomin.db")
         for pot in _datoteke(mapa):
-            r = Naloga(pot, NadomestniMotor(), Moznosti(), spomin).zazeni()
+            r = Naloga(pot, NadomestniMotor(), Moznosti(pregled=True), spomin).zazeni()
             izhod = r.delo.datoteke[0]
             if izhod.suffix == ".pdf":
                 with pymupdf.open(izhod) as d:
@@ -91,7 +95,7 @@ def samotest() -> int:
                 with zipfile.ZipFile(izhod) as z:
                     besedilo = "".join(z.read(i).decode("utf-8") for i in z.namelist() if i.endswith(("document.xml", ".xhtml")))
             besedilo = re.sub(r"\s+", " ", besedilo)
-            if "Pri bolnikih je" not in besedilo or "izboljšanja" not in besedilo or "patients" in besedilo or r.delo.opozorila or r.delo.za_preverjanje:
+            if "Pri bolnikih je" not in besedilo or "izboljšanja" not in besedilo or "patients" in besedilo or r.delo.opozorila or r.delo.za_preverjanje or not r.delo.pregledano:
                 print("NAPAKA", pot.name, r.delo.opozorila)
                 return 1
             print("v redu", pot.name)

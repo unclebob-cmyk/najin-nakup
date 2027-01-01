@@ -6,7 +6,8 @@ from prevajalnik.segment import OZNAKA
 
 VEZNIKI = {"the": "ta", "of": "od", "and": "ter", "is": "je", "are": "so", "was": "bil", "were": "bili", "with": "pri", "for": "za", "that": "da",
            "this": "ta", "these": "ti", "those": "tisti", "which": "ki", "by": "po", "from": "iz", "have": "imajo", "has": "ima", "been": "bil", "not": "ne",
-           "be": "biti", "as": "kot", "it": "ga", "an": "en", "or": "ali", "can": "lahko", "may": "lahko", "at": "pri", "their": "njihov"}
+           "be": "biti", "as": "kot", "it": "ga", "an": "en", "or": "ali", "can": "lahko", "may": "lahko", "at": "pri", "their": "njihov",
+           "sample": "vzorec", "anxiety": "anksioznost"}      # izraza, ki ju poznata nadomestni motor in vgrajeni seznam
 
 
 def psevdo(besedilo: str) -> str:

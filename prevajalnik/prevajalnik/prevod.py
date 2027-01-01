@@ -8,16 +8,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from .claude import MODELI, RAZLICICA_NAVODIL, VZPOREDNO, Preklicano, Zavrnjeno
-from .delo import Delo, Vrstica
+from .claude import MODELI, RAZLICICA_NAVODIL, RAZLICICA_PREGLEDA, VZPOREDNO, NapakaPovezave, Preklicano, Zavrnjeno
+from .delo import PREGLED, Delo, Vrstica
 from .formati import ZAKLEP, NapakaDatoteke, odpri
 from .formati.txt import Txt
+from .preverjanje import opozorila_o_izrazih
 from .segment import Segment, brez_oznak, manjkajoce_stevilke, napacen_jezik, napake, nepopoln, popravi, vsebinske_napake
 from .shramba import Spomin, izrazi_v_besedilu
 from .stroka import vgrajeni
 
 ZNAKOV_V_SVEZNJU = 6000
 ODSEKOV_V_SVEZNJU = 60
+ZNAKOV_V_PREGLEDU = 8000
 ZNAKOV_ZA_IZRAZE = 200_000
 ZNAKOV_NA_SKEN = 2500
 
@@ -29,6 +31,7 @@ class Moznosti:
     izrazi: list[tuple[str, str]] = field(default_factory=list)      # uporabnikov slovarček
     pdf_izhod: str = "pdf"
     izhodna_mapa: str = ""
+    pregled: bool = False                                            # po prevodu še drugi pregled pomena
 
 
 @dataclass
@@ -42,15 +45,21 @@ def obseg_dokumenta(dokument) -> int:
     return sum(len(s.besedilo) for s in dokument.segmenti if not s.vir) + ZNAKOV_NA_SKEN * len(getattr(dokument, "skeni", ()))
 
 
-def oceni(znakov: int, model: str, poraba: dict) -> tuple[float, float]:
+def kljuc_porabe(model: str, pregled: bool) -> str:
+    return f"{model}+pregled" if pregled else model
+
+
+def oceni(znakov: int, model: str, poraba: dict, pregled: bool = False) -> tuple[float, float]:
     """Okvirna cena v USD (od, do). Ko program pozna dejansko porabo, oceni po njej."""
     m = MODELI[model]
-    znano = poraba.get(model)
+    znano = poraba.get(kljuc_porabe(model, pregled))
     if znano and znano[0] > 20_000:
         cena = znakov * znano[1] / znano[0]
         return cena * 0.8, cena * 1.25
     # Slovenščina porabi približno en žeton na 2,3 znaka; model pred odgovorom še nekaj premisli.
     cena = (znakov * 0.35 * m.vhod + znakov * 0.6 * m.izhod) / 1e6 + znakov / ZNAKOV_V_SVEZNJU * 2000 * m.branje / 1e6
+    if pregled:             # prebere izvirnik in prevod, napiše pa le opombe
+        cena += (znakov * 0.8 * m.vhod + znakov * 0.12 * m.izhod) / 1e6 + znakov / ZNAKOV_V_PREGLEDU * 2000 * m.branje / 1e6
     return cena * 0.7, cena * 1.5
 
 
@@ -108,6 +117,8 @@ class Naloga:
             datoteke = dok.shrani(mapa, f"{self.pot.stem} (slovensko)")
         delo = Delo(self.pot, datoteke, [Vrstica.iz_segmenta(s) for s in dok.segmenti], self.m.pdf_izhod, self.podrocje, self.m.navodila,
                     self.izrazi, self.strokovni, getattr(dok, "sken_bloki", {}), dok.opozorila + self.opozorila)
+        if self.m.pregled and delo.vrstice:
+            self._drugi_pregled(delo)
         return Rezultat(delo, self.znakov)
 
     def pripravi(self, podrocje: str, izrazi, strokovni):
@@ -171,11 +182,11 @@ class Naloga:
         golo = brez_oznak(besedilo)
         return Spomin.kljuc(*self.odtis, izrazi_v_besedilu(self.izrazi, golo), izrazi_v_besedilu(self.strokovni, golo), besedilo)
 
-    def _napredek(self, znakov: int):
+    def _napredek(self, znakov: int, faza: str = "Prevajam"):
         with self._zaklep:
             self._opravljeno += znakov
             delez = min(1.0, self._opravljeno / max(1, self._skupaj))
-        self.javi("Prevajam", delez)
+        self.javi(faza, delez)
 
     def _segmenti(self, segmenti: list[Segment]):
         enaki: dict[str, list[Segment]] = {}
@@ -190,7 +201,7 @@ class Naloga:
                 for s in skupina:
                     s.prevod, s.popravljeno = shranjeno, popravek is not None
                     if not s.popravljeno:
-                        self._preveri_stevilke(s)
+                        self._preveri(s)
                 self._napredek(len(besedilo) * len(skupina))
                 prej = (prej + "\n" + brez_oznak(besedilo))[-1200:]
                 continue
@@ -274,16 +285,96 @@ class Naloga:
             for s in skupina:
                 s.prevod = prevod
                 s.opozorila += opozorila
-                self._preveri_stevilke(s)
+                self._preveri(s)
             self._napredek(len(izvirnik) * len(skupina))
         self.spomin.pisi(za_spomin)
         with self._zaklep:
             self.znakov += znakov
 
-    @staticmethod
-    def _preveri_stevilke(s: Segment):
+    def _preveri(self, s: Segment):
+        """Kar program preveri sam, brez Clauda: številke in strokovne izraze."""
         if manjka := manjkajoce_stevilke(s.besedilo, s.prevod):
-            s.opozorila.append("Preveri številke: " + ", ".join(manjka[:5]))
+            s.opozorila.append("Preveri številke: " + ", ".join(manjka[:5]) + ".")
+        s.opozorila += opozorila_o_izrazih(s.besedilo, s.prevod, self.izrazi, self.strokovni)[:5]
+
+    # ---------- drugi pregled pomena ----------
+
+    def _drugi_pregled(self, delo: Delo):
+        """Teče, ko je prevod že shranjen; če se ustavi, prevod ostane in pregled lahko ponoviš v oknu za pregled."""
+        try:
+            self.preglej(delo)
+        except (Preklicano, NapakaPovezave):
+            delo.opozorila.append("Drugi pregled pomena se je ustavil. Ponoviš ga v oknu za pregled pod Več.")
+
+    def preglej(self, delo: Delo, indeksi: list[int] | None = None) -> list[int]:
+        """Claude prevod primerja z izvirnikom in dopiše opombe. Ročno popravljenih odstavkov ne pregleduje. Vrne označene vrstice."""
+        kateri = range(len(delo.vrstice)) if indeksi is None else indeksi
+        skupine: dict[tuple[str, str], list[int]] = {}
+        for i in kateri:
+            v = delo.vrstice[i]
+            if not v.vir and not v.popravljeno and brez_oznak(v.prevod or "").strip():
+                skupine.setdefault((brez_oznak(v.izvirnik), brez_oznak(v.prevod)), []).append(i)
+        najdeno: dict[tuple[str, str], list[str]] = {}
+        svezenj, svezenji, dolzina, prej, zacetek = [], [], 0, "", ""
+        for par in skupine:
+            if (shranjeno := self.spomin.beri(self._kljuc_pregleda(par))) is not None:
+                najdeno[par] = json.loads(shranjeno)
+            else:
+                if svezenj and (dolzina + len(par[0]) > ZNAKOV_V_PREGLEDU or len(svezenj) >= ODSEKOV_V_SVEZNJU):
+                    svezenji.append((svezenj, zacetek))
+                    svezenj, dolzina = [], 0
+                if not svezenj:
+                    zacetek = prej.strip()
+                svezenj.append(par)
+                dolzina += len(par[0])
+            prej = (prej + "\n" + par[0])[-1200:]
+        if svezenj:
+            svezenji.append((svezenj, zacetek))
+        self._skupaj, self._opravljeno = sum(len(p[0]) for s, _ in svezenji for p in s), 0
+        oznacene = []
+        try:
+            if svezenji:
+                self._napredek(0, "Preverjam pomen")
+                self._pregled_svezenj(*svezenji[0], najdeno)
+                self._vzporedno([lambda s=s: self._pregled_svezenj(*s, najdeno) for s in svezenji[1:]])
+            self._preveri_preklic()
+        finally:                # tudi ob prekinitvi obdržimo, kar je že najdeno
+            for par, opombe in najdeno.items():
+                for i in skupine[par]:
+                    v = delo.vrstice[i]
+                    v.opozorila = [o for o in v.opozorila if not o.startswith(PREGLED)] + opombe
+                    if opombe:
+                        oznacene.append(i)
+        if len(najdeno) < len(skupine):
+            delo.opozorila.append("Dela besedila v drugem pregledu pomena ni bilo mogoče preveriti.")
+        if indeksi is None:
+            delo.pregledano = True
+            if delo.skeni:
+                delo.opozorila.append("Drugi pregled pomena ne zajema skeniranih strani.")
+        return sorted(oznacene)
+
+    def _kljuc_pregleda(self, par: tuple[str, str]) -> str:
+        return Spomin.kljuc("pregled", RAZLICICA_PREGLEDA, *self.odtis, izrazi_v_besedilu(self.izrazi, par[0]), izrazi_v_besedilu(self.strokovni, par[0]), *par)
+
+    def _pregled_svezenj(self, pari: list[tuple[str, str]], prej: str, najdeno: dict):
+        self._preveri_preklic()
+        try:
+            ugotovitve = self.motor.preglej([{"id": n, "source": en, "translation": sl} for n, (en, sl) in enumerate(pari, 1)], prej)
+        except Zavrnjeno:
+            if len(pari) > 1:           # sporen je lahko en sam odstavek; ostale vseeno preverimo
+                pol = len(pari) // 2
+                self._pregled_svezenj(pari[:pol], prej, najdeno)
+                self._pregled_svezenj(pari[pol:], "\n".join(en for en, _ in pari[:pol])[-1200:], najdeno)
+                return
+        else:
+            opombe: dict[int, list[str]] = {n: [] for n in range(1, len(pari) + 1)}
+            for n, vrsta, razlaga, predlog in ugotovitve:
+                if n in opombe and razlaga:
+                    opombe[n].append(f"{PREGLED} ({vrsta}): {razlaga}" + (f" Predlog: »{predlog.strip('»«')}«" if predlog else ""))
+            with self._zaklep:
+                najdeno.update({par: opombe[n] for n, par in enumerate(pari, 1)})
+            self.spomin.pisi([(self._kljuc_pregleda(par), json.dumps(opombe[n], ensure_ascii=False)) for n, par in enumerate(pari, 1)])
+        self._napredek(sum(len(p[0]) for p in pari), "Preverjam pomen")
 
     # ---------- skenirane strani ----------
 
@@ -343,10 +434,23 @@ def prevedi_znova(delo: Delo, indeksi: list[int], motor, spomin: Spomin, zelja: 
             spremenjene.append(j)
         if zelja:
             spomin.zapisi_popravek(delo.pot.name, s.besedilo, s.prevod)
+    if spremenjene and delo.pregledano and not zelja:
+        naloga.preglej(delo, spremenjene)
     if spremenjene:
         delo.neshranjeno = True
         delo.shrani(spomin)
     return sorted(set(spremenjene))
+
+
+def preveri_pomen(delo: Delo, motor, spomin: Spomin, preklic: threading.Event | None = None) -> list[int]:
+    """Drugi pregled že opravljenega prevoda. Vrne označene vrstice."""
+    naloga = Naloga(delo.pot, motor, Moznosti(delo.podrocje, delo.navodila), spomin, preklic=preklic)
+    naloga.pripravi(delo.podrocje, delo.izrazi, delo.strokovni)
+    prej = len(delo.opozorila)
+    oznacene = naloga.preglej(delo)
+    delo.opozorila = [o for o in delo.opozorila[:prej] if "rugi pregled" not in o and "rugem pregledu" not in o] + delo.opozorila[prej:]
+    delo.shrani(spomin)
+    return oznacene
 
 
 def prevedi_besedilo(besedilo: str, motor, moznosti: Moznosti, spomin: Spomin, preklic: threading.Event | None = None) -> tuple[str, list[str]]:
@@ -357,4 +461,7 @@ def prevedi_besedilo(besedilo: str, motor, moznosti: Moznosti, spomin: Spomin, p
     naloga._skupaj = obseg_dokumenta(dok)
     naloga._segmenti(dok.segmenti)
     naloga._preveri_preklic()
-    return dok.sestavi(), list(dict.fromkeys(naloga.opozorila + [o for s in dok.segmenti for o in s.opozorila]))
+    delo = Delo("besedilo", [], [Vrstica.iz_segmenta(s) for s in dok.segmenti], opozorila=naloga.opozorila)
+    if moznosti.pregled:
+        naloga.preglej(delo)
+    return dok.sestavi(), list(dict.fromkeys(delo.opozorila + [o for v in delo.vrstice for o in v.opozorila]))

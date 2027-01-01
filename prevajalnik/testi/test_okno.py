@@ -179,3 +179,33 @@ def test_izrazi_pred_prevodom(o, tmp_path, monkeypatch):
     assert videno["izrazi"] == [("sample", "vzorec"), ("anxiety", "anksioznost")]
     assert o.motorji[-1].sistem[2] == [("anxiety", "anksioznost"), ("sample", "primerek")] and Slovarcek().izrazi == [("sample", "primerek")]
     assert Path(o.okno.kartice[0].datoteke[0]).exists()
+
+
+def test_drugi_pregled_v_oknu(o, tmp_path, monkeypatch):
+    zelje = []
+
+    def preglej(self, odseki, prej):
+        return [(x["id"], "smer", "Povezava je obrnjena.", "") for x in odseki if "group 1" in x["source"]]
+    monkeypatch.setattr(Motor, "preglej", preglej)
+    monkeypatch.setattr("prevajalnik.okno_pregled.QInputDialog.getText", lambda *a, text="": (zelje.append(text), (text, True))[1])
+    o.okno.dodaj([word(tmp_path / "a.docx", "The sample shows anxiety in group 1.", "The sample shows anxiety in group 2.")])
+    o.pocakaj(lambda: o.okno.kartice[0].stanje == "pripravljeno")
+    assert o.okno.pregled.isChecked()
+    draga = o.okno.ocena.text()
+    o.okno.stikala_pregleda[1].click()                                  # stikalo v zavihku Besedilo velja povsod
+    assert not o.okno.pregled.isChecked() and not o.okno.n["drugi_pregled"] and o.okno.ocena.text() != "" and draga != ""
+    o.okno._prevedi()
+    o.pocakaj(lambda: not o.okno.nit)
+    k = o.okno.kartice[0]
+    assert k.nalepka.isHidden() and "pregledan" not in k.opis.text()
+    k.preglej.emit(k)
+    p = o.okno.pregledi[k.id_dela]
+    p._preveri_pomen()
+    o.pocakaj(lambda: not p.opravilo)
+    assert p.katere.currentData() == "oznacene" and p.filter.rowCount() == 1 and p.vrstica == 0
+    assert p.opozorilo.text() == "Drugi pregled (smer): Povezava je obrnjena." and p.drugace.text() == "Popravi po opombi …"
+    assert k.nalepka.text() == "za preverjanje: 1" and "pregledan" in k.opis.text()
+    p._drugace()
+    o.pocakaj(lambda: not p.opravilo)
+    assert zelje == ["Povezava je obrnjena."] and "Povezava je obrnjena." in o.motorji[-1].klici[0][2]
+    assert not p.delo.vrstice[0].opozorila and p.delo.vrstice[0].popravljeno and p.drugace.text() == "Prevedi drugače …"

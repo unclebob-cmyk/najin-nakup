@@ -20,7 +20,7 @@ from .gradniki import (
     SVETLO, TEMNO, Kartica, Odlaganje, VnosKljuca, dolarjev, gumb, ikona, nastavi_napis, napis, obseg, odpri_pot, pripravi_aplikacijo,
 )
 from .okno_pregled import PregledOkno
-from .prevod import Moznosti, oceni, prevedi_besedilo
+from .prevod import Moznosti, kljuc_porabe, oceni, prevedi_besedilo
 from .shramba import Nastavitve, Slovarcek, Spomin, mapa_podatkov, preberi_kljuc, shrani_kljuc
 from .stroka import PODROCJA, je_psihologija, vgrajeni, viri
 
@@ -189,6 +189,7 @@ class Okno(QMainWindow):
         self.delavec = self.nit = self.preverjanje = self.besedilno = None
         self.vnosi: list[VnosKljuca] = []
         self.podrocja: list[PoljePodrocja] = []
+        self.stikala_pregleda: list[QCheckBox] = []
         self.zavihki = QTabWidget()
         self.zavihki.setDocumentMode(True)
         self.zavihki.tabBar().setDrawBase(False)
@@ -214,6 +215,21 @@ class Okno(QMainWindow):
             p.nastavi(podrocje)
         self._napolni_izraze()
 
+    def _stikalo_pregleda(self) -> QCheckBox:
+        s = QCheckBox("Po prevodu naj Claude še enkrat preveri pomen")
+        s.setToolTip("Prevod primerja z izvirnikom in označi izpuščena zanikanja, zamenjan pomen in dvomljive izraze. Prevod je zato dražji.")
+        s.setChecked(self.n["drugi_pregled"])
+        s.toggled.connect(self._drugi_pregled)
+        self.stikala_pregleda.append(s)
+        return s
+
+    def _drugi_pregled(self, da):
+        self.n["drugi_pregled"] = da
+        self.n.shrani()
+        for s in self.stikala_pregleda:
+            s.setChecked(da)
+        self._osvezi()
+
     # ---------- zavihek Dokumenti ----------
 
     def _dokumenti(self):
@@ -222,7 +238,7 @@ class Okno(QMainWindow):
         z = QVBoxLayout(self.zacetek)
         z.setContentsMargins(16, 14, 16, 14)
         z.addWidget(napis("Najprej poveži program s Claudom", "odsek"))
-        z.addWidget(napis("Prevaja Claude, ki ga plačaš po porabi. Ocena za en članek: od 0,5 do 1 dolar. Točnejšo oceno vidiš pred vsakim prevodom.", "tiho"))
+        z.addWidget(napis("Prevaja Claude, ki ga plačaš po porabi. Ocena za en članek: od 0,7 do 1,5 dolarja. Točnejšo oceno vidiš pred vsakim prevodom.", "tiho"))
         z.addWidget(self._vnos_kljuca())
         v.addWidget(self.zacetek)
         self.odlaganje = Odlaganje()
@@ -266,12 +282,14 @@ class Okno(QMainWindow):
         self.pokazi.setChecked(self.n["pokazi_izraze"])
         self.pokazi.toggled.connect(lambda da: (self.n.update(pokazi_izraze=da), self.n.shrani()))
         m.addWidget(self.pokazi, 2, 0, 1, 3)
+        self.pregled = self._stikalo_pregleda()
+        m.addWidget(self.pregled, 3, 0, 1, 3)
         self.ocena = napis("", "tiho")
         self.prekini = gumb("Prekini", self._prekini)
         self.prevedi = gumb("Prevedi", self._prevedi, "glavni")
-        m.addWidget(self.ocena, 3, 0, 1, 2)
-        m.addWidget(self.prekini, 3, 2, Qt.AlignRight)
-        m.addWidget(self.prevedi, 3, 2, Qt.AlignRight)
+        m.addWidget(self.ocena, 4, 0, 1, 2)
+        m.addWidget(self.prekini, 4, 2, Qt.AlignRight)
+        m.addWidget(self.prevedi, 4, 2, Qt.AlignRight)
         m.setColumnStretch(1, 1)
         v.addWidget(self.moznosti)
         return platno
@@ -384,13 +402,13 @@ class Okno(QMainWindow):
         self.prevedi.setText("Prevedi" if len(cakajo) < 2 else f"Prevedi vse ({len(cakajo)})")
         self.prevedi.setEnabled(bool(cakajo) and not any(k.stanje == "berem" for k in self.kartice))
         self.prekini.setVisible(dela)
-        for w in (self.podrocje, self.pdf, self.pokazi):
+        for w in (self.podrocje, self.pdf, self.pokazi, self.pregled):
             w.setEnabled(not dela)
         self.zavihki.setTabEnabled(NASTAVITVE, not dela)
         if dela:
             self.ocena.setText("Program lahko medtem pomanjšaš.")
         elif cakajo:
-            cene = [oceni(k.dokument.obseg, self.n["model"], self.n["poraba"]) for k in cakajo]
+            cene = [oceni(k.dokument.obseg, self.n["model"], self.n["poraba"], self.n["drugi_pregled"]) for k in cakajo]
             self.ocena.setText(f"Ocena stroška: {obseg(sum(c[0] for c in cene), sum(c[1] for c in cene))}")
         else:
             self.ocena.setText("")
@@ -447,9 +465,10 @@ class Okno(QMainWindow):
         self.nove.removeWidget(k)
         self.koncane.insertWidget(0, k)
         if rezultat.znakov > 2000 and delo.cena > 0:
-            znakov, usd = self.n["poraba"].get(self.n["model"], (0, 0))
+            kljuc = kljuc_porabe(self.n["model"], delo.pregledano)
+            znakov, usd = self.n["poraba"].get(kljuc, (0, 0))
             # Starejše porabe počasi pozabljamo, da se ocena prilagodi tvojim dokumentom.
-            self.n["poraba"][self.n["model"]] = (znakov * 0.8 + rezultat.znakov, usd * 0.8 + delo.cena)
+            self.n["poraba"][kljuc] = (znakov * 0.8 + rezultat.znakov, usd * 0.8 + delo.cena)
             self.n.shrani()
 
     def _napaka(self, k, besedilo, ustavi):
@@ -505,6 +524,7 @@ class Okno(QMainWindow):
         vrsta.addWidget(napis("Področje", prelom=False))
         vrsta.addWidget(self._polje_podrocja(), 1)
         v.addLayout(vrsta)
+        v.addWidget(self._stikalo_pregleda())
         para = QHBoxLayout()
         para.setSpacing(12)
         self.angleski, self.slovenski = QPlainTextEdit(), QPlainTextEdit()
@@ -551,7 +571,7 @@ class Okno(QMainWindow):
 
     def _prevedi_besedilo(self):
         self._prevzemi_kljuc()
-        besedilo, m = self.angleski.toPlainText(), Moznosti(self.n["stroka"], self.n["navodila"], list(self.slovarcek.izrazi))
+        besedilo, m = self.angleski.toPlainText(), Moznosti(self.n["stroka"], self.n["navodila"], list(self.slovarcek.izrazi), pregled=self.n["drugi_pregled"])
 
         def delo(preklic):
             motor = self.motor(preklic)
@@ -572,7 +592,7 @@ class Okno(QMainWindow):
         self._besedilo_koncano()
         prevod, opozorila, cena = izid
         self.slovenski.setPlainText(prevod)
-        nastavi_napis(self.stanje_besedila, " ".join([*opozorila, f"Strošek: {dolarjev(cena)}."]), "opozorilo" if opozorila else "tiho")
+        nastavi_napis(self.stanje_besedila, "\n".join([*opozorila, f"Strošek: {dolarjev(cena)}."]), "opozorilo" if opozorila else "tiho")
         self._osvezi_besedilo()
 
     def _besedilo_napaka(self, napaka):

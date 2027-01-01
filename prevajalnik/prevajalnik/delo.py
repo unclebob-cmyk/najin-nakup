@@ -14,6 +14,9 @@ from .segment import Segment, brez_oznak, popravi
 from .shramba import Spomin
 
 
+PREGLED = "Drugi pregled"           # začetek opozoril, ki jih napiše drugi pregled pomena
+
+
 @dataclass
 class Vrstica:
     izvirnik: str
@@ -27,6 +30,11 @@ class Vrstica:
     @classmethod
     def iz_segmenta(cls, s: Segment) -> Vrstica:
         return cls(s.besedilo, s.prevod, s.mesto, s.vrsta, list(s.opozorila), s.vir, s.popravljeno)
+
+    @property
+    def opombe(self) -> list[str]:
+        """Ugotovitve drugega pregleda brez uvodne oznake."""
+        return [o.split(": ", 1)[1] for o in dict.fromkeys(self.opozorila) if o.startswith(PREGLED)]
 
 
 @dataclass
@@ -42,6 +50,7 @@ class Delo:
     skeni: dict[int, list] = field(default_factory=dict)
     opozorila: list[str] = field(default_factory=list)
     cena: float = 0.0
+    pregledano: bool = False                                    # drugi pregled pomena je opravljen
     dan: str = field(default_factory=lambda: date.today().isoformat())
     neshranjeno: bool = False                                   # popravki, ki še niso v dokumentu
     odtisi: list[list[int]] = field(default_factory=list)       # čas in velikost datotek, kot jih je zapisal program
@@ -62,7 +71,7 @@ class Delo:
     def povzetek(self) -> dict:
         """Kar potrebuje kartica na seznamu, da ob zagonu ni treba brati celih prevodov."""
         return {"pot": str(self.pot), "datoteke": [str(d) for d in self.datoteke], "opozorila": self.opozorila, "cena": self.cena, "dan": self.dan,
-                "neshranjeno": self.neshranjeno, "za_preverjanje": self.za_preverjanje, "za_pregled": bool(self.vrstice)}
+                "neshranjeno": self.neshranjeno, "pregledano": self.pregledano, "za_preverjanje": self.za_preverjanje, "za_pregled": bool(self.vrstice)}
 
     @classmethod
     def nalozi(cls, spomin: Spomin, id: str) -> Delo | None:

@@ -77,7 +77,8 @@ class Delavec(QObject):
             try:
                 motor = self.motor(self.preklic)
                 rezultat = Naloga(
-                    k.pot, motor, Moznosti(self.n["stroka"], self.n["navodila"], self.slovarcek, self.n["pdf_izhod"], self.n["izhodna_mapa"]),
+                    k.pot, motor, Moznosti(self.n["stroka"], self.n["navodila"], self.slovarcek, self.n["pdf_izhod"], self.n["izhodna_mapa"],
+                                          self.n["drugi_pregled"]),
                     self.spomin, lambda faza, delez, k=k: self.napredek.emit(k, faza, delez),
                     (lambda *p, k=k: self._vprasaj(k, *p)) if self.n["pokazi_izraze"] else None, self.preklic).zazeni()
                 rezultat.delo.cena = motor.poraba.cena(motor.model)

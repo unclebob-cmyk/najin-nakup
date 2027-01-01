@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from prevajalnik.claude import SISTEM, ClaudeMotor, NapakaPovezave, Preklicano, Zavrnjeno
+from prevajalnik.claude import ClaudeMotor, NapakaPovezave, PREGLED, Preklicano, SHEMA_PREGLEDA, SISTEM, Zavrnjeno
 from prevajalnik.prevod import Moznosti, Naloga, obseg_dokumenta, oceni
 from pomoc import Motor
 from prevajalnik.shramba import Nastavitve, Slovarcek, Spomin, izrazi_v_besedilu
@@ -197,6 +197,18 @@ def test_zahteva(motor):
     assert vsebina["context_before"] == "Before" and "Slovenian" in vsebina["translate_into"]
     assert "sl-SI" in sistem["text"] and "Croatian" in sistem["text"]
     assert motor.poraba.cena(motor.model) == pytest.approx((100 * 4 + 50 * 20 + 1000 * 0.2) / 1e6)
+
+
+def test_zahteva_za_drugi_pregled(motor):
+    motor.pripravi("psihologija", "", [("anxiety", "tesnoba")])
+    ugotovitve = [{"id": 1, "type": "negation", "explanation": "Izpuščen je »ne«. ", "suggestion": ""}]
+    Streznik.odgovori = [{"t": json.dumps({"findings": ugotovitve})}]
+    assert motor.preglej([{"id": 1, "source": "It is not.", "translation": "Je."}], "Before") == [(1, "zanikanje", "Izpuščen je »ne«.", "")]
+    telo = Streznik.zahteve[0][2]
+    sistem = telo["system"][0]["text"]
+    assert sistem.startswith(PREGLED) and SISTEM not in sistem and all(d in sistem for d in ("anxiety → tesnoba", "idr."))
+    assert telo["output_config"]["format"]["schema"] == SHEMA_PREGLEDA
+    assert json.loads(telo["messages"][0]["content"])["segments"][0]["translation"] == "Je."
 
 
 def test_ponovitve_in_zavrnitev(motor):

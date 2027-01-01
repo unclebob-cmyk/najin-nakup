@@ -30,7 +30,7 @@ def mapa_podatkov() -> Path:
 
 
 PRIVZETO = {
-    "model": "claude-opus-5-6", "stroka": "psihologija", "navodila": "", "pokazi_izraze": False,
+    "model": "claude-opus-5-6", "stroka": "psihologija", "navodila": "", "pokazi_izraze": False, "drugi_pregled": True,
     "pdf_izhod": "pdf", "izhodna_mapa": "", "poraba": {},
 }
 
