@@ -1,0 +1,61 @@
+"""Branje in zapisovanje datotek. Vsak razred ima .segmenti (za prevod) in .shrani(mapa, ime)."""
+from __future__ import annotations
+
+from pathlib import Path
+
+
+class NapakaDatoteke(Exception):
+    """Sporočilo je napisano za uporabnika."""
+
+
+KONCNICE = {
+    ".docx": "word", ".docm": "word",
+    ".pptx": "powerpoint", ".pptm": "powerpoint", ".ppsx": "powerpoint",
+    ".pdf": "pdf",
+    ".epub": "epub",
+    ".txt": "txt",
+}
+STARE = {
+    ".doc": "Datoteko odpri v Wordu in jo shrani kot .docx.",
+    ".rtf": "Datoteko odpri v Wordu in jo shrani kot .docx.",
+    ".odt": "Datoteko odpri v Wordu in jo shrani kot .docx.",
+    ".ppt": "Datoteko odpri v PowerPointu in jo shrani kot .pptx.",
+    ".odp": "Datoteko odpri v PowerPointu in jo shrani kot .pptx.",
+    ".mobi": "Knjigo s programom Calibre pretvori v EPUB.",
+    ".azw": "Knjigo s programom Calibre pretvori v EPUB.",
+    ".azw3": "Knjigo s programom Calibre pretvori v EPUB.",
+}
+
+
+def odpri(pot: str | Path, pdf_izhod: str = "pdf"):
+    pot = Path(pot)
+    koncnica = pot.suffix.lower()
+    if koncnica in STARE:
+        raise NapakaDatoteke(f"Oblika {koncnica} ni podprta. {STARE[koncnica]}")
+    vrsta = KONCNICE.get(koncnica)
+    if not vrsta:
+        raise NapakaDatoteke(f"Oblika {koncnica or 'brez končnice'} ni podprta. "
+                             "Podprte so Word (.docx), PowerPoint (.pptx), PDF, EPUB in TXT.")
+    if not pot.is_file():
+        raise NapakaDatoteke("Datoteke ni več na tem mestu.")
+    if vrsta in ("word", "powerpoint"):
+        from .office import Office
+        return Office(pot, vrsta)
+    if vrsta == "epub":
+        from .epub import Epub
+        return Epub(pot)
+    if vrsta == "pdf":
+        from .pdf import Pdf
+        return Pdf(pot, pdf_izhod)
+    from .txt import Txt
+    return Txt(pot)
+
+
+def prosta_pot(mapa: Path, ime: str, koncnica: str) -> Path:
+    """Ime, ki ne prepiše nobene obstoječe datoteke."""
+    pot = mapa / f"{ime}{koncnica}"
+    n = 2
+    while pot.exists():
+        pot = mapa / f"{ime} {n}{koncnica}"
+        n += 1
+    return pot

@@ -1,0 +1,38 @@
+"""Navadno besedilo: odstavki so ločeni s prazno vrstico ali pa je vsaka vrstica svoj odstavek."""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from ..segment import Segment, je_za_prevod
+from . import prosta_pot
+
+
+class Txt:
+    opis = "besedilo"
+
+    def __init__(self, pot: Path):
+        surovo = pot.read_bytes()
+        for kodiranje in ("utf-8-sig", "utf-16" if surovo[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", "cp1252", "latin-1"):
+            try:
+                besedilo = surovo.decode(kodiranje)
+                break
+            except UnicodeDecodeError:
+                continue
+        besedilo = besedilo.replace("\r\n", "\n").replace("\r", "\n")
+        vrstice = [v for v in besedilo.split("\n") if v.strip()]
+        # Besedilo, ročno prelomljeno pri stalni širini, sestavimo v odstavke.
+        prelomljeno = "\n\n" in besedilo and vrstice and sorted(map(len, vrstice))[len(vrstice) * 9 // 10] <= 100
+        self._deli = re.split(r"(\n\s*\n)" if prelomljeno else r"(\n+)", besedilo)
+        self._mesta: dict[int, Segment] = {}
+        for i, del_ in enumerate(self._deli):
+            if je_za_prevod(del_):
+                self._mesta[i] = Segment(re.sub(r"\s*\n\s*", " ", del_.strip()))
+        self.segmenti = list(self._mesta.values())
+        self.opozorila: list[str] = []
+
+    def shrani(self, mapa: Path, ime: str) -> list[Path]:
+        deli = [self._mesta[i].prevod or d if i in self._mesta else d for i, d in enumerate(self._deli)]
+        pot = prosta_pot(mapa, ime, ".txt")
+        pot.write_text("".join(deli), encoding="utf-8-sig", newline="\r\n")
+        return [pot]
