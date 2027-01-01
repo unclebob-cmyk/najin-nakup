@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 import anthropic
 import httpx2
 
+from .stroka import pravila
+
 VZPOREDNO = 4
 
 
@@ -28,7 +30,7 @@ MODELI = {m.oznaka: m for m in (
     Model("claude-sonnet-5-6", "Claude Sonnet 5.6", "približno pol cene", 2, 10, 2.5, 0.10),
 )}
 PRIVZETI_MODEL = "claude-opus-5-6"
-RAZLICICA_NAVODIL = 2      # povečaj ob spremembi navodil, da se prejšnji prevodi iz spomina ne uporabijo več
+RAZLICICA_NAVODIL = 3      # povečaj ob spremembi navodil, da se prejšnji prevodi iz spomina ne uporabijo več
 
 
 class NapakaPovezave(Exception):
@@ -67,7 +69,7 @@ Address the reader with the formal plural (vikanje), unless the instructions bel
 </conventions>
 
 <leave_unchanged>
-Entries in a list of references, citations such as [12] or (Smith et al., 2019), names of people, companies, products and trademarks, Latin names of species, gene and protein symbols, variables, formulas, program code, URLs, DOIs and e-mail addresses. If a whole segment consists of such content, return it unchanged.
+Entries in a list of references, citations such as [12] or (Smith et al., 2019) unless the rules of the field below say otherwise, names of people, companies, products and trademarks, Latin names of species, gene and protein symbols, variables, formulas, program code, URLs, DOIs and e-mail addresses. If a whole segment consists of such content, return it unchanged.
 </leave_unchanged>
 
 <tags>
@@ -111,7 +113,7 @@ SHEMA_STRANI = {
 }
 
 NAVODILO_IZRAZI = """\
-Below are excerpts from an English specialist document that is about to be translated into Slovenian. List the specialist terms for which a consistent Slovenian translation matters most: recurring terms of the field, terms with several possible Slovenian equivalents, and key concepts the document introduces. Leave out general vocabulary, names of people and products, and terms already on the terminology list. Give the English term in its base form (singular, lower case unless it is a name or abbreviation) and the established Slovenian equivalent in its base form. Order them by importance, at most 80; a short document needs only a few.
+Below are excerpts from an English specialist document that is about to be translated into Slovenian. List the specialist terms for which a consistent Slovenian translation matters most: recurring terms of the field, terms with several possible Slovenian equivalents, and key concepts the document introduces. Leave out general vocabulary, names of people and products, and terms already listed in the instructions. Give the English term in its base form (singular, lower case unless it is a name or abbreviation) and the established Slovenian equivalent in its base form. Order them by importance, at most 80; a short document needs only a few.
 
 <document>
 {besedilo}
@@ -155,14 +157,18 @@ class ClaudeMotor:
         except anthropic.AnthropicError as e:
             raise NapakaPovezave("Najprej v nastavitvah vnesi ključ za Claude API.") from e
 
-    def pripravi(self, podrocje: str, navodila: str, izrazi: list[tuple[str, str]]):
+    def pripravi(self, podrocje: str, navodila: str, izrazi: list[tuple[str, str]], strokovni: list[tuple[str, str]] = ()):
         """Stalni del navodil za dokument. Enak je pri vseh klicih, zato se bere iz predpomnilnika."""
         deli = [SISTEM]
         if podrocje:
-            deli.append(f"<field>\n{podrocje}\n</field>")
+            deli.append("\n".join(filter(None, ["<field>", podrocje, pravila(podrocje), "</field>"])))
+        seznam = lambda pari: "\n".join(f"{en} → {sl}" for en, sl in pari)
+        if strokovni:
+            deli.append("<field_terms>\nEstablished equivalents in Slovenian literature of this field. Use them, inflected as the sentence requires, wherever "
+                        f"the English word has that technical meaning:\n{seznam(strokovni)}\n</field_terms>")
         if izrazi:
-            deli.append("<terminology>\nUse these translations, inflected as the sentence requires:\n" +
-                        "\n".join(f"{en} → {sl}" for en, sl in izrazi) + "\n</terminology>")
+            deli.append("<terminology>\nAlways use these translations, inflected as the sentence requires. They take precedence over other terms:\n"
+                        f"{seznam(izrazi)}\n</terminology>")
         if navodila:
             deli.append("<user_instructions>\nThe person who ordered the translation adds the following. It takes precedence over the "
                         f"general rules above:\n{navodila}\n</user_instructions>")

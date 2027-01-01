@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pymupdf
 
-from ..segment import Segment, brez_oznak, je_za_prevod, popravi, razcleni
+from ..segment import VNOS_LITERATURE, Segment, brez_oznak, je_za_prevod, popravi, razcleni
 from . import NapakaDatoteke, prosta_pot
 
 pymupdf.TOOLS.mupdf_display_errors(False)
@@ -281,6 +281,12 @@ class Pdf:
             return False
         if (z.delez(STALNO) > 0.9) != (v.delez(STALNO) > 0.9) and (len(odst) == 1 or z.bbox.width < 0.8 * max(x.bbox.width for x in odst)):
             return False                # naslov ali uvod, ki mu sledi koda; sredi odstavka je tipkana vrstica le del povedi
+        vnos = VNOS_LITERATURE.match(odst[0].besedilo)
+        if vnos and VNOS_LITERATURE.match(v.besedilo) and re.search(r"(?:[.)\]]|\d|/\S+)\s*$", z.besedilo) and v.bbox.x0 < odst[0].bbox.x0 + 0.3 * vel:
+            return False                # naslednji vnos v seznamu literature
+        if len(odst) > 1 and abs(v.bbox.x0 - odst[0].bbox.x0) < 0.3 * vel and all(x.bbox.x0 - v.bbox.x0 > 0.7 * vel for x in odst[1:]) \
+                and max(x.bbox.x0 for x in odst[1:]) - min(x.bbox.x0 for x in odst[1:]) < 0.3 * vel:
+            return False                # viseči zamik: vrstica na levem robu začne nov odstavek
         if abs((v.bbox.x0 + v.bbox.x1) - (z.bbox.x0 + z.bbox.x1)) < 0.5 * vel and abs(v.bbox.x0 - z.bbox.x0) > vel:
             return True                 # sredinsko poravnano
         levo = min(x.bbox.x0 for x in (odst[1:] or odst))
@@ -289,7 +295,7 @@ class Pdf:
         zamik = v.bbox.x0 - levo
         if len(odst) > 1 and zamik > 0.7 * vel:
             return False                # zamik prve vrstice novega odstavka
-        if len(odst) == 1 and zamik > 0.7 * vel and konec_povedi and not ALINEJA.match(z.besedilo):
+        if len(odst) == 1 and zamik > 0.7 * vel and konec_povedi and not vnos and not ALINEJA.match(z.besedilo):
             return False
         if konec_povedi and max(desno, v.bbox.x1) - z.bbox.x1 > 0.2 * max(desno - levo, v.bbox.width) and len(odst) > 1:
             return False                # zadnja vrstica prejšnjega odstavka je kratka

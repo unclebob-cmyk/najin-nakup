@@ -81,7 +81,7 @@ def samotest() -> int:
         spomin = Spomin(mapa / "spomin.db")
         for pot in _datoteke(mapa):
             r = Naloga(pot, NadomestniMotor(), Moznosti(), spomin).zazeni()
-            izhod = r.datoteke[0]
+            izhod = r.delo.datoteke[0]
             if izhod.suffix == ".pdf":
                 with pymupdf.open(izhod) as d:
                     besedilo = d[0].get_text()
@@ -91,11 +91,13 @@ def samotest() -> int:
                 with zipfile.ZipFile(izhod) as z:
                     besedilo = "".join(z.read(i).decode("utf-8") for i in z.namelist() if i.endswith(("document.xml", ".xhtml")))
             besedilo = re.sub(r"\s+", " ", besedilo)
-            if "Pri bolnikih je" not in besedilo or "izboljšanja" not in besedilo or "patients" in besedilo or r.opozorila or r.za_preverjanje:
-                print("NAPAKA", pot.name, r.opozorila)
+            if "Pri bolnikih je" not in besedilo or "izboljšanja" not in besedilo or "patients" in besedilo or r.delo.opozorila or r.delo.za_preverjanje:
+                print("NAPAKA", pot.name, r.delo.opozorila)
                 return 1
             print("v redu", pot.name)
         spomin._db.close()
+    from .stroka import vgrajeni
+    print("v redu vgrajeni izrazi:", len(vgrajeni("psihologija")))
     import keyring
     shramba = type(keyring.get_keyring())
     if sys.platform in ("win32", "darwin") and "fail" in shramba.__module__:

@@ -17,6 +17,6 @@ PyInstaller.__main__.run([
     "--onedir" if sys.platform == "darwin" else "--onefile",
     "--icon", str(Path("build/ikona.png").resolve()),
     "--specpath", "build",
-    "--collect-data", "docx",
+    "--collect-data", "docx", "--add-data", f"{Path('prevajalnik/podatki').resolve()}{os.pathsep}prevajalnik/podatki",
     "--exclude-module", "tkinter", "--exclude-module", "PIL", "--exclude-module", "numpy",
 ])

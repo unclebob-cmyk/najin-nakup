@@ -1,67 +1,181 @@
 """Okno programa z nadomestnim prevajalnikom."""
 import time
+from pathlib import Path
 
+import docx
 import pytest
 
 from pomoc import Motor
 from prevajalnik import gui
 from prevajalnik.claude import NapakaPovezave
-from prevajalnik.shramba import preberi_kljuc
+from prevajalnik.okno_pregled import UrejevalnikPrevoda
+from prevajalnik.shramba import Slovarcek, preberi_kljuc
 from test_epub_txt_pdf import pdf
 
 
-@pytest.fixture
-def okno(monkeypatch):
-    app = gui.pripravi_aplikacijo()
+class Okolje:
+    """Motor, ki po želji najprej vrne napako, in čakanje na delo v ozadju."""
 
-    class Delavec(gui.Delavec):
-        napaka_ob = []
+    def __init__(self):
+        self.app, self.napake, self.motorji, self.prevedi = gui.pripravi_aplikacijo(), [], [], None
+        self.okno = gui.Okno(self.motor)
 
-        def motor(self):
-            if self.napaka_ob:
-                raise NapakaPovezave(self.napaka_ob.pop())
-            return Motor()
-    o = gui.Okno(Delavec)
-    o.pokazi.setChecked(False)
+    def motor(self, preklic):
+        if self.napake:
+            raise NapakaPovezave(self.napake.pop())
+        self.motorji.append(Motor(self.prevedi) if self.prevedi else Motor())
+        return self.motorji[-1]
 
-    def pocakaj(pogoj):
+    def pocakaj(self, pogoj):
         konec = time.time() + 30
         while not pogoj():
-            assert time.time() < konec, [(k.pot.name, k.stanje, k.opis.text()) for k in o.kartice]
-            app.processEvents()
-            time.sleep(0.01)
-    o.pocakaj, o.Delavec = pocakaj, Delavec
-    yield o
-    o.close()
+            assert time.time() < konec, [(k.pot.name, k.stanje, k.opis.text()) for k in self.okno.kartice]
+            self.app.processEvents()
+            time.sleep(0.005)
+
+    def prevedi_datoteke(self, *poti):
+        self.okno.dodaj(list(poti))
+        self.pocakaj(lambda: all(k.stanje != "berem" for k in self.okno.kartice))
+        self.okno._prevedi()
+        self.pocakaj(lambda: not self.okno.nit)
 
 
-def test_vec_datotek_pdf_hkrati_in_znova(okno, tmp_path):
+@pytest.fixture
+def o():
+    okolje = Okolje()
+    okolje.okno.show()
+    yield okolje
+    for p in okolje.okno.pregledi.values():
+        p.delo.neshranjeno = False              # brez vprašanja ob zapiranju
+    okolje.okno.close()
+
+
+def word(pot, *odstavki):
+    d = docx.Document()
+    for b in odstavki:
+        d.add_paragraph(b)
+    d.save(pot)
+    return pot
+
+
+def test_vec_datotek_pdf_hkrati_in_znova(o, tmp_path):
     poti = [pdf(tmp_path / f"{n}.pdf", [[((50, 60, 500, 120), f"<p>Measured values of the sample number {n}.{i}</p>")] for i in range(15)]) for n in range(6)]
-    okno.dodaj(poti)
-    okno.pocakaj(lambda: all(k.stanje == "pripravljeno" for k in okno.kartice))
-    assert "Ocena stroška" in okno.ocena.text()
-    okno._prevedi()
-    okno.pocakaj(lambda: not okno.nit)
-    assert all(k.stanje == "koncano" and k.gumbi.count() for k in okno.kartice)
-    k = okno.kartice[0]
+    o.okno.dodaj(poti)
+    o.pocakaj(lambda: all(k.stanje == "pripravljeno" for k in o.okno.kartice))
+    assert "Ocena stroška" in o.okno.ocena.text() and o.okno.prevedi.text() == "Prevedi vse (6)" and o.okno.pdf.isVisible()
+    o.okno._prevedi()
+    o.pocakaj(lambda: not o.okno.nit)
+    assert all(k.stanje == "koncano" and k.datoteke[0].exists() for k in o.okno.kartice)
+    k = o.okno.kartice[0]
     k.znova.emit(k)
-    okno.pocakaj(lambda: k.stanje == "pripravljeno")
-    assert not k.gumbi.count() and okno.prevedi.isEnabled()
-    okno._prevedi()
-    okno.pocakaj(lambda: not okno.nit)
+    o.pocakaj(lambda: o.okno.kartice[-1].stanje == "pripravljeno")
+    assert len(o.okno.kartice) == 7 and o.okno.prevedi.isEnabled()
+    o.okno._prevedi()
+    o.pocakaj(lambda: not o.okno.nit)
     assert (tmp_path / "0 (slovensko) 2.pdf").exists() and not (tmp_path / "1 (slovensko) 2.pdf").exists()
 
 
-def test_po_napaki_lahko_znova_in_kljuc_se_shrani(okno, tmp_path):
+def test_po_napaki_lahko_znova_in_kljuc_se_shrani(o, tmp_path):
     (tmp_path / "a.txt").write_text("Measured values of the sample.\n", "utf-8")
-    okno.dodaj([tmp_path / "a.txt"])
-    okno.pocakaj(lambda: okno.kartice[0].stanje == "pripravljeno")
-    okno.Delavec.napaka_ob = ["Ni povezave s Claudom."]
-    okno.polje_kljuc.setText(" sk-ant-prilepljen ")
-    okno._prevedi()
-    okno.pocakaj(lambda: not okno.nit)
-    assert okno.kartice[0].opis.text() == "Ni povezave s Claudom." and okno.prevedi.isEnabled()
-    assert okno.kljuc == preberi_kljuc() == "sk-ant-prilepljen"
-    okno._prevedi()
-    okno.pocakaj(lambda: not okno.nit)
-    assert okno.kartice[0].stanje == "koncano"
+    assert o.okno.zacetek.isVisible()
+    o.napake = ["Ni povezave s Claudom."]
+    o.okno.vnosi[0].polje.setText(" sk-ant-prilepljen ")
+    o.prevedi_datoteke(tmp_path / "a.txt")
+    assert o.okno.kartice[0].opis.text() == "Ni povezave s Claudom." and o.okno.prevedi.isEnabled()
+    assert o.okno.kljuc == preberi_kljuc() == o.okno.vnosi[1].polje.text() == "sk-ant-prilepljen" and not o.okno.zacetek.isVisible()
+    o.okno._prevedi()
+    o.pocakaj(lambda: not o.okno.nit)
+    assert o.okno.kartice[0].stanje == "koncano"
+
+
+def test_prevod_ostane_na_seznamu_po_ponovnem_zagonu(o, tmp_path):
+    o.prevedi_datoteke(word(tmp_path / "a.docx", "The sample."), word(tmp_path / "b.docx", "The sample."))
+    drugo = gui.Okno(o.motor)
+    assert [k.pot.name for k in drugo.kartice] == ["a.docx", "b.docx"] and all(k.stanje == "koncano" for k in drugo.kartice)
+    drugo._odstrani(drugo.kartice[0])
+    assert (tmp_path / "a (slovensko).docx").exists() and len(gui.Okno(o.motor).kartice) == 1
+    drugo.close()
+
+
+def test_pregled_popravi_in_vpise(o, tmp_path):
+    o.prevedi = lambda t: {"Anxiety was high in 12 cases.": "Tesnoba je bila visoka."}.get(t, "Anksioznost je opisana.")
+    o.prevedi_datoteke(word(tmp_path / "a.docx", "Introduction", "Anxiety was high in 12 cases.", "Anxiety is described."))
+    k = o.okno.kartice[0]
+    assert k.nalepka.text() == "za preverjanje: 1"
+    k.preglej.emit(k)
+    p = o.okno.pregledi[k.id_dela]
+    assert p.katere.currentData() == "oznacene" and p.filter.rowCount() == 1 and "12" in p.opozorilo.text()      # začne pri označenih
+    p.prevod.setPlainText("Anksioznost je bila visoka v 12 primerih.")
+    p._v_redu()
+    assert p.delo.za_preverjanje == 0 and "pregledani" in p.sporocilo.text() and not k.nalepka.isVisible() and "še niso vpisani" in k.opis.text()
+    p.katere.setCurrentIndex(0)
+    assert p.filter.rowCount() == 3
+    p.iskanje.setText("DESCRIBED")
+    assert p.filter.rowCount() == 1 and p.izvirnik.toPlainText() == "Anxiety is described."
+    p._vpisi()
+    o.pocakaj(lambda: not p.opravilo)
+    assert docx.Document(k.datoteke[0]).paragraphs[1].text == "Anksioznost je bila visoka v 12 primerih." and not p.vpisi.isEnabled()
+
+    o.prevedi = lambda t: "Opisana je tesnoba."
+    assert p.z_izrazom("anxiety") == [2]                    # ročno popravljeni odstavek ostane
+    p.dodaj_izraz("anxiety", "tesnoba", True)
+    o.pocakaj(lambda: not p.opravilo)
+    assert p.delo.vrstice[2].prevod == p.prevod.besedilo() == "Opisana je tesnoba." and Slovarcek().izrazi == [("anxiety", "tesnoba")]
+    assert o.motorji[-1].sistem[2] == [("anxiety", "tesnoba")] and ("anxiety", "tesnoba") in o.okno.tabela.izrazi()
+    o.napake = ["Ni povezave."]
+    p._prevedi([2], "krajše", "")
+    o.pocakaj(lambda: not p.opravilo)
+    assert p.sporocilo.text() == "Ni povezave." and p.drugace.isEnabled()
+
+
+@pytest.mark.parametrize("besedilo", [
+    "Navadno besedilo.", "Pri <g1>krepko</g1> in <g2>ležeče <g3>oboje</g3></g2> konec<x4/>.", "<x1/>Začetek <g2>z <x3/> sliko</g2>", "<g1>A</g1><g2>B</g2>"])
+def test_urejevalnik_ohrani_oznake(o, besedilo):
+    u = UrejevalnikPrevoda()
+    u.nastavi(besedilo)
+    assert u.besedilo() == besedilo and "<" not in u.toPlainText()
+    u.moveCursor(u.textCursor().MoveOperation.End)
+    u.textCursor().insertText("š")
+    assert u.besedilo().replace("š", "") == besedilo        # dodano besedilo ne podvoji slike ali opombe
+
+
+def test_besedilo(o):
+    o.okno.angleski.setPlainText("The patients improved.")
+    assert o.okno.prevedi_besedilo.isEnabled() and not o.okno.kopiraj.isEnabled()
+    o.okno._prevedi_besedilo()
+    o.pocakaj(lambda: not o.okno.besedilno)
+    assert "patients" not in o.okno.slovenski.toPlainText() and "Strošek" in o.okno.stanje_besedila.text() and o.okno.kopiraj.isEnabled()
+
+
+def test_izrazi_popravek_vgrajenega(o):
+    t = o.okno.tabela
+    najdi = lambda en: next(v for v in range(t.rowCount()) if t.izraz(v)[0] == en)
+    o.okno.iskanje.setText("resilience")
+    v = najdi("resilience")
+    assert not t.isRowHidden(v) and t.isRowHidden(najdi("anxiety")) and t.item(v, 2).text() == "psihologija"
+    t.item(v, 1).setText("prožnost")
+    assert Slovarcek().izrazi == [("resilience", "prožnost")] and t.item(v, 2).text() == "moj slovarček"
+    t.selectRow(v)
+    o.okno._brisi_izraze()
+    assert Slovarcek().izrazi == [] and t.item(najdi("resilience"), 2).text() == "psihologija"
+    stevilo = t.rowCount()
+    o.okno.podrocja[0].setEditText("pravo")
+    assert t.rowCount() == 0 < stevilo and o.okno.podrocja[1].podrocje() == o.okno.n["stroka"] == "pravo"
+    o.okno.podrocja[1].setCurrentIndex(0)
+    assert o.okno.n["stroka"] == o.okno.podrocja[0].podrocje() == "psihologija" and t.rowCount() == stevilo
+
+
+def test_izrazi_pred_prevodom(o, tmp_path, monkeypatch):
+    videno = {}
+
+    def exec_(d):
+        videno["izrazi"] = d.tabela.izrazi()
+        d.tabela.item(0, 1).setText("primerek")
+        d.shrani.setChecked(True)
+        return d.DialogCode.Accepted
+    monkeypatch.setattr(gui.IzraziPredPrevodom, "exec", exec_)
+    o.okno.pokazi.setChecked(True)
+    o.prevedi_datoteke(word(tmp_path / "a.docx", "Anxiety of the sample. " + "More words follow here. " * 80))
+    assert videno["izrazi"] == [("sample", "vzorec"), ("anxiety", "anksioznost")]
+    assert o.motorji[-1].sistem[2] == [("anxiety", "anksioznost"), ("sample", "primerek")] and Slovarcek().izrazi == [("sample", "primerek")]
+    assert Path(o.okno.kartice[0].datoteke[0]).exists()

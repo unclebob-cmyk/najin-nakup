@@ -1,7 +1,10 @@
 """Branje in zapisovanje datotek. Vsak razred ima .segmenti (za prevod) in .shrani(mapa, ime)."""
 from __future__ import annotations
 
+import threading
 from pathlib import Path
+
+ZAKLEP = threading.RLock()      # knjižnica za PDF ne dovoli dela v več nitih hkrati; drži ga, kdor bere ali zapisuje dokument
 
 
 class NapakaDatoteke(Exception):
@@ -28,7 +31,13 @@ STARE = {
 
 
 def odpri(pot: str | Path, pdf_izhod: str = "pdf"):
-    pot = Path(pot)
+    from ..segment import oznaci_literaturo
+    dok = _odpri(Path(pot), pdf_izhod)
+    dok.literatura = oznaci_literaturo(dok.segmenti)
+    return dok
+
+
+def _odpri(pot: Path, pdf_izhod: str):
     koncnica = pot.suffix.lower()
     if koncnica in STARE:
         raise NapakaDatoteke(f"Oblika {koncnica} ni podprta. {STARE[koncnica]}")

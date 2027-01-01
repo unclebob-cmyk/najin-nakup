@@ -35,7 +35,7 @@ def test_spomin_po_napaki_nadaljuje(tmp_path):
     assert sum(len(k[0]) for k in motor.klici) == 40 - shranjeno
     tretji = Motor()
     r = Naloga(pot, tretji, Moznosti(), spomin).zazeni()
-    assert not tretji.klici and r.znakov == 0 and r.datoteke[0].name == "a (slovensko) 2.txt"
+    assert not tretji.klici and r.znakov == 0 and r.delo.datoteke[0].name == "a (slovensko) 2.txt"
 
 
 def test_sprememba_izraza_prevede_samo_prizadete(tmp_path):
@@ -59,7 +59,7 @@ def test_slab_odgovor_ponovi_in_oznaci(tmp_path):
     motor = Pozabljiv()
     r = Naloga(tmp_path / "a.txt", motor, Moznosti(), Spomin()).zazeni()
     assert len(motor.klici) == 2 and [o["id"] for o in motor.klici[1][0]] == [2]
-    assert r.za_preverjanje == 1 and "Preveri številke: 15" in r.pregled.read_text("utf-8")
+    assert r.delo.za_preverjanje == 1 and "Preveri številke: 15" in r.delo.primerjava()
 
 
 ANGLESKO = "The treatment of the patients with the disease was started by the team in the first week of the study.\n"
@@ -77,7 +77,7 @@ def test_neprevedeno_zahteva_znova_in_oznaci(tmp_path, drugi, opozoril):
     motor.prevedi = prevedi
     r = Naloga(tmp_path / "a.txt", motor, Moznosti(), spomin).zazeni()
     assert len(motor.klici) == 2 and "not in Slovenian" in motor.klici[1][2]
-    assert r.datoteke[0].read_text("utf-8-sig").strip() == drugi and r.za_preverjanje == opozoril
+    assert r.delo.datoteke[0].read_text("utf-8-sig").strip() == drugi and r.delo.za_preverjanje == opozoril
     assert spomin.stevilo() == 1 - opozoril         # česar ne potrdimo, naslednjič poskusimo znova
 
 
@@ -91,14 +91,14 @@ def test_zavrnjen_odstavek_ne_ustavi_ostalih(tmp_path):
             return super().prevedi(odseki, *a, **k)
 
     r = Naloga(pot, Obcutljiv(), Moznosti(), Spomin()).zazeni()
-    izhod = r.datoteke[0].read_text("utf-8-sig")
-    assert r.za_preverjanje == 1 and "Paragraph number 3 describes" in izhod and izhod.count("deščribeša") == 6
+    izhod = r.delo.datoteke[0].read_text("utf-8-sig")
+    assert r.delo.za_preverjanje == 1 and "Paragraph number 3 describes" in izhod and izhod.count("deščribeša") == 6
 
 
 def test_uporabnik_popravi_ali_prekine_izraze(tmp_path):
     pot = besedilo(tmp_path / "a.txt")
     motor = Motor()
-    Naloga(pot, motor, Moznosti(izrazi=[("Paragraph", "odstavek")]), Spomin(), potrdi_izraze=lambda p, i: [("sample", "primerek")]).zazeni()
+    Naloga(pot, motor, Moznosti(izrazi=[("Paragraph", "odstavek")]), Spomin(), potrdi_izraze=lambda p, i, s: [("sample", "primerek")]).zazeni()
     assert motor.sistem[0] == "preizkus" and motor.sistem[2] == [("Paragraph", "odstavek"), ("sample", "primerek")]
     with pytest.raises(Preklicano):
         Naloga(pot, motor, Moznosti(), Spomin(), potrdi_izraze=lambda *_: None).zazeni()
@@ -112,10 +112,10 @@ def test_slovarcek_in_nastavitve(tmp_path):
     assert Slovarcek().izrazi == [("study", "študija")]
     assert izrazi_v_besedilu([("study", "a"), ("arm", "b")], "Two studies of armour") == [("study", "a")]
     n = Nastavitve()
-    n["podrocje"] = "pravo"
+    n["stroka"] = "pravo"
     n.shrani()
-    (n.pot).write_text(n.pot.read_text("utf-8").replace('"pregled": true', '"pregled": "da"'), "utf-8")
-    assert Nastavitve()["podrocje"] == "pravo" and Nastavitve()["pregled"] is True
+    (n.pot).write_text(n.pot.read_text("utf-8").replace('"pokazi_izraze": false', '"pokazi_izraze": "da"'), "utf-8")
+    assert Nastavitve()["stroka"] == "pravo" and Nastavitve()["pokazi_izraze"] is False
 
 
 # ---------- pravi klici knjižnice anthropic na lokalni strežnik ----------

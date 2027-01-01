@@ -9,6 +9,8 @@ import re
 import sqlite3
 import sys
 import threading
+import time
+from functools import lru_cache
 from pathlib import Path
 
 STORITEV = "Prevajalnik strokovnih besedil"
@@ -28,7 +30,7 @@ def mapa_podatkov() -> Path:
 
 
 PRIVZETO = {
-    "model": "claude-opus-5-6", "podrocje": "", "navodila": "", "pokazi_izraze": True, "pregled": True,
+    "model": "claude-opus-5-6", "stroka": "psihologija", "navodila": "", "pokazi_izraze": False,
     "pdf_izhod": "pdf", "izhodna_mapa": "", "poraba": {},
 }
 
@@ -40,6 +42,8 @@ class Nastavitve(dict):
         try:
             shranjeno = json.loads(self.pot.read_text("utf-8"))
             self.update({k: v for k, v in shranjeno.items() if k in PRIVZETO and isinstance(v, type(PRIVZETO[k]))})
+            if "stroka" not in shranjeno and isinstance(stara := shranjeno.get("podrocje"), str) and stara:
+                self["stroka"] = stara          # ime iz različice 1
         except (OSError, ValueError, AttributeError):
             pass
 
@@ -122,19 +126,29 @@ class Slovarcek:
         self.shrani()
 
 
+@lru_cache(4096)
 def vzorec_izraza(en: str) -> re.Pattern:
-    """Izraz v besedilu, tudi v množini (study → studies)."""
-    osnova = re.escape(en.lower())
-    if re.search(r"[^aeiou]y$", en.lower()):
-        osnova = osnova[:-1] + "(?:y|ies)"
+    """Izraz v besedilu, tudi v množini (study → studies), z vezajem ali brez (wellbeing) in v britanskem zapisu (behaviour)."""
+    osnova = en.lower()
+    if re.search(r"[^aeiou]y$", osnova):
+        osnova, konec = osnova[:-1], "(?:y|ies)"
+    elif osnova.endswith("sis"):
+        osnova, konec = osnova[:-2], "[ie]s"
     else:
-        osnova += "(?:s|es)?"
-    return re.compile(rf"(?<!\w){osnova}(?!\w)")
+        konec = "(?:s|es)?"
+    osnova = re.escape(osnova)
+    vezaj = r"[-\u2010\u2011\s]"
+    osnova = re.sub(r"\\-|[\u2010\u2011]", lambda _: vezaj + "?", osnova)
+    osnova = re.sub(r"(?:\\?\s)+", lambda _: vezaj + "+", osnova)
+    osnova = re.sub(r"(behavi|lab)ou?r", r"\1ou?r", osnova)
+    osnova = re.sub(r"(model|counsel)l?ing", r"\1l?ing", osnova)
+    osnova = re.sub(r"(?<=[a-z]{3})i[sz](?=(?:e|ed|ing|ation)(?![a-z]))", "i[sz]", osnova)
+    return re.compile(rf"(?<!\w){osnova}{konec}(?!\w)")
 
 
 def izrazi_v_besedilu(izrazi, besedilo: str):
     malo = besedilo.lower()
-    return [(en, sl) for en, sl in izrazi if vzorec_izraza(en).search(malo)]
+    return [(en, sl) for en, sl in izrazi if en[:3].lower() in malo and vzorec_izraza(en).search(malo)]
 
 
 # ---------- spomin prevodov ----------
@@ -147,6 +161,8 @@ class Spomin:
         self._kljuc = threading.Lock()
         self._db = sqlite3.connect(self.pot, check_same_thread=False)
         self._db.execute("CREATE TABLE IF NOT EXISTS prevodi (kljuc TEXT PRIMARY KEY, prevod TEXT NOT NULL)")
+        self._db.execute("CREATE TABLE IF NOT EXISTS popravki (kljuc TEXT PRIMARY KEY, prevod TEXT NOT NULL)")
+        self._db.execute("CREATE TABLE IF NOT EXISTS dela (id TEXT PRIMARY KEY, cas REAL NOT NULL, povzetek TEXT NOT NULL, podatki TEXT NOT NULL)")
         self._db.commit()
 
     @staticmethod
@@ -166,8 +182,43 @@ class Spomin:
         with self._kljuc:
             return self._db.execute("SELECT COUNT(*) FROM prevodi").fetchone()[0]
 
+    # Ročni popravki veljajo za isto datoteko tudi, ko jo prevedeš znova.
+    def popravek(self, datoteka: str, izvirnik: str) -> str | None:
+        with self._kljuc:
+            v = self._db.execute("SELECT prevod FROM popravki WHERE kljuc = ?", (self.kljuc(datoteka, izvirnik),)).fetchone()
+        return v[0] if v else None
+
+    def zapisi_popravek(self, datoteka: str, izvirnik: str, prevod: str | None):
+        with self._kljuc, self._db:
+            if prevod is None:
+                self._db.execute("DELETE FROM popravki WHERE kljuc = ?", (self.kljuc(datoteka, izvirnik),))
+            else:
+                self._db.execute("INSERT OR REPLACE INTO popravki VALUES (?, ?)", (self.kljuc(datoteka, izvirnik), prevod))
+
+    # Opravljeni prevodi, da jih lahko pregleduješ tudi po ponovnem zagonu programa.
+    def zapisi_delo(self, id: str, povzetek: dict, podatki: dict):
+        v_json = lambda x: json.dumps(x, ensure_ascii=False)
+        with self._kljuc, self._db:
+            self._db.execute("INSERT INTO dela VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET povzetek = excluded.povzetek, podatki = excluded.podatki",
+                             (id, time.time(), v_json(povzetek), v_json(podatki)))
+
+    def dela(self, najvec: int = 20) -> list[tuple[str, dict]]:
+        with self._kljuc:
+            vrstice = self._db.execute("SELECT id, povzetek FROM dela ORDER BY cas DESC LIMIT ?", (najvec,)).fetchall()
+        return [(i, json.loads(p)) for i, p in vrstice]
+
+    def delo(self, id: str) -> dict | None:
+        with self._kljuc:
+            v = self._db.execute("SELECT podatki FROM dela WHERE id = ?", (id,)).fetchone()
+        return json.loads(v[0]) if v else None
+
+    def brisi_delo(self, id: str):
+        with self._kljuc, self._db:
+            self._db.execute("DELETE FROM dela WHERE id = ?", (id,))
+
     def pocisti(self):
         with self._kljuc:
-            self._db.execute("DELETE FROM prevodi")
+            for tabela in ("prevodi", "popravki", "dela"):
+                self._db.execute(f"DELETE FROM {tabela}")
             self._db.commit()
             self._db.execute("VACUUM")

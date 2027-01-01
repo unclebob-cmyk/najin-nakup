@@ -34,7 +34,7 @@ def test_epub(tmp_path, prevedi):
     poslano = [o["text"] for k in motor.klici for o in k[0]]
     assert "The <g1>acute</g1> phase<g2><g3>1</g3></g2> lasts<x1/>two days." in poslano
     assert "Whole item is bold" in poslano and "code stays here" not in poslano
-    z = zipfile.ZipFile(r.datoteke[0])
+    z = zipfile.ZipFile(r.delo.datoteke[0])
     assert z.infolist()[0].filename == "mimetype" and z.infolist()[0].compress_type == zipfile.ZIP_STORED
     stran = z.read("OPS/a b.xhtml").decode()
     for del_ in ('<p class="k">THE <em>ACUTE</em> PHASE<a href="#n1"><sup>1</sup></a> LASTS<br/>TWO DAYS.</p>', "FIRST\u00a0CHAPTER",
@@ -54,7 +54,7 @@ def test_txt_zdruzi_prelomljene_vrstice(tmp_path, prevedi):
     (tmp_path / "a.txt").write_text("The first paragraph is\nbroken by hand.\n\nThe second one.\n", "utf-8")
     r, motor = prevedi(tmp_path / "a.txt")
     assert [o["text"] for o in motor.klici[0][0]] == ["The first paragraph is broken by hand.", "The second one."]
-    assert r.datoteke[0].read_text("utf-8-sig").count("\n\n") == 1
+    assert r.delo.datoteke[0].read_text("utf-8-sig").count("\n\n") == 1
 
 
 def pdf(pot, strani):
@@ -76,7 +76,7 @@ def test_pdf_poved_cez_dva_stolpca(tmp_path, prevedi):
     r, motor = prevedi(pot)
     poslano = [o["text"] for k in motor.klici for o in k[0]]
     assert len(poslano) == 1 and "starts here and <x1/>ends only" in poslano[0]
-    with pymupdf.open(r.datoteke[0]) as d:
+    with pymupdf.open(r.delo.datoteke[0]) as d:
         assert "patient " not in d[0].get_text()
         assert "endš" in d[0].get_text(clip=(300, 0, 595, 842)) and "endš" not in d[0].get_text(clip=(0, 0, 300, 842))
 
@@ -85,7 +85,7 @@ def test_pdf_ohrani_stevilke_in_enacbe(tmp_path, prevedi):
     pot = pdf(tmp_path / "a.pdf", [[((50, 60, 500, 90), "<p>Measured values of the sample</p>"), ((50, 100, 500, 130), "<p>x = 3.14 + y</p>"), ((50, 140, 500, 170), "<p>42</p>")]])
     r, motor = prevedi(pot)
     assert [o["text"] for o in motor.klici[0][0]] == ["Measured values of the sample"]
-    with pymupdf.open(r.datoteke[0]) as d:
+    with pymupdf.open(r.delo.datoteke[0]) as d:
         assert "x = 3.14 + y" in d[0].get_text() and "42" in d[0].get_text()
 
 
@@ -101,8 +101,8 @@ def test_skeniran_pdf_gre_v_word(tmp_path, prevedi):
     d = pymupdf.open(pdf(tmp_path / "b.pdf", [[((50, 60, 500, 90), "<p>Scanned text</p>")]]))
     sken(d[0]).save(tmp_path / "a.pdf")
     r, motor = prevedi(tmp_path / "a.pdf")
-    assert r.datoteke[0].suffix == ".docx" and r.pregled is None
-    w = docx.Document(r.datoteke[0])
+    assert r.delo.datoteke[0].suffix == ".docx" and not r.delo.vrstice
+    w = docx.Document(r.delo.datoteke[0])
     assert [p.text for p in w.paragraphs if p.text] == ["Naslov s skena", "Besedilo s skena."]
     assert w.tables[0].cell(1, 0).text == "č"
 
@@ -113,7 +113,7 @@ def test_slikovna_platnica_ne_spremeni_knjige_v_word(tmp_path, prevedi):
     knjiga.insert_pdf(strani, from_page=1)
     knjiga.save(tmp_path / "a.pdf")
     r, _ = prevedi(tmp_path / "a.pdf")
-    assert r.datoteke[0].suffix == ".pdf" and "Stran 1 je slika" in r.opozorila[0]
+    assert r.delo.datoteke[0].suffix == ".pdf" and "Stran 1 je slika" in r.delo.opozorila[0]
 
 
 def test_zaklenjen_pdf(tmp_path):
@@ -128,7 +128,7 @@ def test_pdf_koda_v_povedi_ostane_tipkana(tmp_path, prevedi):
     pot = pdf(tmp_path / "a.pdf", [[((50, 60, 500, 120), "<p>The function <span style='font-family:monospace'>parse_input</span> reads the data from the file before the analysis.</p>")]])
     r, motor = prevedi(pot, Motor(lambda t: "Funkcija <g1>parse_input</g1> pred analizo prebere podatke iz datoteke."))
     assert motor.klici[0][0][0]["text"] == "The function <g1>parse_input</g1> reads the data from the file before the analysis."
-    with pymupdf.open(r.datoteke[0]) as d:
+    with pymupdf.open(r.delo.datoteke[0]) as d:
         pisave = {s["text"].strip(): s["flags"] & 8 for b in d[0].get_text("dict")["blocks"] for v in b["lines"] for s in v["spans"]}
     assert pisave["parse_input"] and not pisave["Funkcija"]
 

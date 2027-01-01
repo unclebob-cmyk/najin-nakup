@@ -38,8 +38,8 @@ def test_word_oblika_polja_povezave(tmp_path, prevedi):
                 '<w:hyperlink r:id="rId99"><w:r><w:t>the guideline</w:t></w:r></w:hyperlink><w:r><w:t xml:space="preserve"> for details.</w:t></w:r>')
     d.save(tmp_path / "a.docx")
     r, motor = prevedi(tmp_path / "a.docx", Motor(lambda t: PRIMER[t]))
-    assert not r.za_preverjanje
-    odst = docx.Document(r.datoteke[0]).element.body.findall(qn("w:p"))
+    assert not r.delo.za_preverjanje
+    odst = docx.Document(r.delo.datoteke[0]).element.body.findall(qn("w:p"))
     besedilo = lambda p: "".join(t.text for t in p.iter(qn("w:t")))
     assert besedilo(odst[0]) == "Za podrobnosti glejte smernico in sliko 1."
     assert besedilo(odst[1]) == "Izključeni so bili bolniki z akutnim srčnim popuščanjem."
@@ -63,7 +63,7 @@ def test_word_kazalo_cez_vec_odstavkov_in_stran(tmp_path, prevedi):
     d.save(tmp_path / "a.docx")
     r, motor = prevedi(tmp_path / "a.docx")
     assert [o["text"] for o in motor.klici[0][0]] == ["First chapter<x1/>1", "Second chapter"]
-    xml = zipfile.ZipFile(r.datoteke[0]).read("word/document.xml").decode()
+    xml = zipfile.ZipFile(r.delo.datoteke[0]).read("word/document.xml").decode()
     assert re.findall(r'fldCharType="(\w+)"', xml) == ["begin", "separate", "begin", "separate", "end", "end"]
 
 
@@ -76,7 +76,7 @@ def test_word_glave_opombe_polja_besedila(tmp_path, prevedi):
                 '</w:txbxContent></v:textbox></v:shape></w:pict></w:r><w:r><w:t>Around the box</w:t></w:r>')
     d.save(tmp_path / "a.docx")
     r, _ = prevedi(tmp_path / "a.docx", Motor(lambda s: "Š " + s))
-    z = zipfile.ZipFile(r.datoteke[0])
+    z = zipfile.ZipFile(r.delo.datoteke[0])
     vse = "".join(z.read(i).decode() for i in z.namelist() if re.match(r"word/(document|header\d)\.xml", i))
     for s in ("Running header text", "Cell content", "Inside the box", "Around the box"):
         assert vse.count("Š " + s) == 1
@@ -95,7 +95,7 @@ def test_powerpoint(tmp_path, prevedi):
     s.shapes.add_chart(XL_CHART_TYPE.BAR_CLUSTERED, Inches(1), Inches(4), Inches(4), Inches(2), podatki)
     p.save(tmp_path / "a.pptx")
     r, motor = prevedi(tmp_path / "a.pptx", Motor(lambda t: "Šš " + t + " čez rob" * 3))
-    n = Presentation(r.datoteke[0]).slides[0]
+    n = Presentation(r.delo.datoteke[0]).slides[0]
     assert n.shapes.title.text.startswith("Šš Treatment options")
     assert n.notes_slide.notes_text_frame.text.startswith("Šš Remember")
     graf = next(x.chart for x in n.shapes if x.has_chart)

@@ -23,6 +23,8 @@ class Segment:
     mesto: str = ""            # kje v dokumentu je, za dvojezični pregled
     prevod: str | None = None
     opozorila: list[str] = field(default_factory=list)
+    vir: bool = False          # vnos v seznamu literature; ostane v izvirniku
+    popravljeno: bool = False  # prevod je popravil uporabnik
 
 
 def je_za_prevod(besedilo: str) -> bool:
@@ -32,6 +34,31 @@ def je_za_prevod(besedilo: str) -> bool:
 
 def brez_oznak(besedilo: str) -> str:
     return OZNAKA.sub("", besedilo)
+
+
+NASLOV_LITERATURE = re.compile(r"(?i)\W*(?:\d+\.?\s*)?(?:references|reference list|bibliography|literature cited|works cited)\W*")
+# Smith, J. A., & Jones … (2019) ali 12. Smith JA, Jones B. … 2019
+VNOS_LITERATURE = re.compile(r"\W*(?:\d{1,3}[\].)]*\s+)?(?:(?:van|von|de|der|den|di|da|la|le|el)\s+){0,3}[^\W\d_][\w'’‐-]+(?:\s[A-ZÀ-Ž][\w'’‐-]+)*"
+                             r"(?:,\s*(?:[A-ZÀ-Ž]\.[\s‐-]*)+[,(&]|\s[A-ZÀ-Ž]{1,3},|\s[A-ZÀ-Ž]{2,3}\.)"
+                             r"|[A-ZÀ-Ž][^(]{3,200}\. \((?:19|20)\d\d[a-z]?(?:, [\w –-]+)?\)\.")       # American Psychiatric Association. (2013).
+OSTANEK_VNOSA = re.compile(r"https?://|\bdoi\b|\d+\s*\(\d+\)|\b\d+\s?[‐–-]\s?\d+\.\s*$")      # konec vnosa na vrhu naslednjega stolpca ali strani
+LETNICA = re.compile(r"\b(?:1[89]|20)\d\d[a-z]?\b|\bin press\b|\bn\.\s?d\.")
+
+
+def oznaci_literaturo(segmenti: list[Segment]) -> int:
+    """Vnosi v seznamu literature ostanejo, kakršni so: bralec jih mora najti pod izvirnim naslovom. Zato jih niti ne pošiljamo v prevod."""
+    v_seznamu, stevilo, prejsnji = False, 0, None
+    for s in segmenti:
+        golo = brez_oznak(s.besedilo).strip()
+        if len(golo) < 40 and NASLOV_LITERATURE.fullmatch(golo):
+            v_seznamu = True
+        elif v_seznamu and VNOS_LITERATURE.match(golo) and LETNICA.search(golo):
+            s.vir, s.prevod = True, s.besedilo
+            stevilo += 1
+        elif prejsnji and prejsnji.vir and s.vrsta == "paragraph" and len(golo) < 400 and OSTANEK_VNOSA.search(golo):
+            s.vir, s.prevod = True, s.besedilo
+        prejsnji = s
+    return stevilo
 
 
 def razcleni(besedilo: str) -> list:

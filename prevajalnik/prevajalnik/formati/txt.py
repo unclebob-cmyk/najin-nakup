@@ -19,6 +19,15 @@ class Txt:
                 break
             except UnicodeDecodeError:
                 continue
+        self._razdeli(besedilo)
+
+    @classmethod
+    def iz_besedila(cls, besedilo: str) -> Txt:
+        dok = cls.__new__(cls)
+        dok._razdeli(besedilo)
+        return dok
+
+    def _razdeli(self, besedilo: str):
         besedilo = besedilo.replace("\r\n", "\n").replace("\r", "\n")
         vrstice = [v for v in besedilo.split("\n") if v.strip()]
         # Besedilo, ročno prelomljeno pri stalni širini, sestavimo v odstavke.
@@ -31,8 +40,10 @@ class Txt:
         self.segmenti = list(self._mesta.values())
         self.opozorila: list[str] = []
 
+    def sestavi(self) -> str:
+        return "".join(self._mesta[i].prevod or d if i in self._mesta else d for i, d in enumerate(self._deli))
+
     def shrani(self, mapa: Path, ime: str) -> list[Path]:
-        deli = [self._mesta[i].prevod or d if i in self._mesta else d for i, d in enumerate(self._deli)]
         pot = prosta_pot(mapa, ime, ".txt")
-        pot.write_text("".join(deli), encoding="utf-8-sig", newline="\r\n")
+        pot.write_text(self.sestavi(), encoding="utf-8-sig", newline="\r\n")
         return [pot]

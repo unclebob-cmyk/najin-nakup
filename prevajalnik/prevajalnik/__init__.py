@@ -1,4 +1,4 @@
 """Prevajalnik strokovnih besedil iz angleščine v slovenščino."""
 
-RAZLICICA = "1.1"
+RAZLICICA = "2.0"
 IME = "Prevajalnik strokovnih besedil"
