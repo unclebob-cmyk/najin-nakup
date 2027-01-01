@@ -2,6 +2,7 @@
 import pytest
 
 from pomoc import Motor
+from prevajalnik import stroka
 from prevajalnik.claude import NapakaPovezave, Preklicano, Zavrnjeno
 from prevajalnik.delo import Delo
 from prevajalnik.preverjanje import opozorila_o_izrazih, uporabljen
@@ -48,6 +49,21 @@ def test_opozorila_o_izrazih():
 def test_vsak_vgrajeni_izraz_prepozna_samega_sebe():
     for en, sl in STROKA:
         assert opozorila_o_izrazih(f"The {en} was studied.", f"Proučevali so: {sl}.", [], STROKA) == [], en
+
+
+def test_druga_uveljavljena_oblika_ni_oznacena():
+    vgrajeni = [("social support", "socialna opora"), ("statistically significant", "statistično pomemben")]
+    en = "Social support was a statistically significant predictor."
+    assert opozorila_o_izrazih(en, "Socialna podpora je bila statistično značilen napovednik.", [], vgrajeni) == []
+    assert opozorila_o_izrazih(en, "Družbena pomoč je bila statistično pomemben napovednik.", [], vgrajeni) == ["Preveri izraz: za social support je v stroki običajno socialna opora."]
+    # Izraz, ki ga določi uporabnik, mora biti uporabljen natanko tak.
+    assert len(opozorila_o_izrazih(en, "Socialna podpora je bila statistično značilen napovednik.", [("social support", "socialna opora")], [])) == 1
+
+
+def test_druge_oblike_niso_kar_isti_izraz():
+    vgrajeni = dict(stroka.vgrajeni("psihologija"))
+    for en, oblike in stroka.druge_oblike().items():
+        assert all(o and o == o.strip() and o != vgrajeni[en] for o in oblike), en
 
 
 # ---------- drugi pregled pomena ----------

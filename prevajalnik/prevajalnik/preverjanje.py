@@ -6,6 +6,7 @@ from functools import lru_cache
 
 from .segment import brez_oznak
 from .shramba import vzorec_izraza
+from .stroka import druge_oblike
 
 BESEDA = re.compile(r"[^\W\d_]+")
 NEPOLNE = frozenset("pri kot med pred brez pod nad ali ter".split())       # predlogi in vezniki; krajših od treh črk sploh ne gledamo
@@ -71,6 +72,8 @@ def opozorila_o_izrazih(izvirnik: str, prevod: str, izrazi, strokovni) -> list[s
             continue
         if obvezen:
             opozorila.append(f"Izraz s seznama ni uporabljen: {en} → {sl}.")
+        elif any(uporabljen(oblika, prevod) for oblika in druge_oblike().get(en, ())):
+            continue
         elif not any(vzorec_izraza(moj).search(en.lower()) for moj, _ in moji):     # »socialna tesnoba«, če je v slovarčku anxiety → tesnoba
             opozorila.append(f"Preveri izraz: za {en} je v stroki običajno {sl}.")
     return opozorila

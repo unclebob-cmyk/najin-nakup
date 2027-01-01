@@ -1,5 +1,6 @@
 """Psihologija: vgrajeni izrazi, pravila zapisa in seznam literature."""
 import csv
+import re
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,7 @@ from prevajalnik.shramba import Nastavitve, Spomin, izrazi_v_besedilu
 def test_vgrajeni_izrazi_so_urejeni():
     with open(Path(stroka.__file__).parent / "podatki/psihologija.csv", encoding="utf-8", newline="") as f:
         vrstice = list(csv.reader(f, delimiter=";"))
-    assert vrstice[0] == ["en", "sl", "vir"] and all(len(v) == 3 and v[0] and v[1] and v[0] == v[0].strip() and v[1] == v[1].strip() for v in vrstice)
+    assert vrstice[0] == ["en", "sl", "vir", "tudi"] and all(len(v) == 4 and v[0] and v[1] and v[0] == v[0].strip() and v[1] == v[1].strip() for v in vrstice)
     angleski = [v[0].lower() for v in vrstice]
     assert len(angleski) == len(set(angleski)) > 300
     assert not [v for v in vrstice if set("ćđ") & set(v[1].lower())]
@@ -95,5 +96,5 @@ def test_literatura_v_pdf_z_visecim_zamikom(tmp_path):
 
 def test_preverjeni_izrazi_imajo_naslov_vira():
     viri = stroka.viri()
-    assert len(viri) > 50 and all(v.startswith(("http://", "https://")) for v in viri.values())
+    assert len(viri) > 250 and all(re.match(r"(MKB-10-AM \(F\d\d(\.\d)?\), )?https?://\S+$", v) for v in viri.values())
     assert set(viri) <= {en for en, _ in stroka.vgrajeni("psihologija")}

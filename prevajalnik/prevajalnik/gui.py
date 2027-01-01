@@ -22,7 +22,7 @@ from .gradniki import (
 from .okno_pregled import PregledOkno
 from .prevod import Moznosti, kljuc_porabe, oceni, prevedi_besedilo
 from .shramba import Nastavitve, Slovarcek, Spomin, mapa_podatkov, preberi_kljuc, shrani_kljuc
-from .stroka import PODROCJA, je_psihologija, vgrajeni, viri
+from .stroka import PODROCJA, druge_oblike, je_psihologija, vgrajeni, viri
 
 log = logging.getLogger(__name__)
 DOKUMENTI, BESEDILO, IZRAZI, NASTAVITVE = range(4)
@@ -96,8 +96,10 @@ class TabelaIzrazov(QTableWidget):
         self.setItem(v, 0, QTableWidgetItem(en))
         self.setItem(v, 1, QTableWidgetItem(sl))
         celica = QTableWidgetItem(vir)
-        if vir == "preverjen":
-            celica.setToolTip(f"Tako ga uporablja: {viri().get(en, '')}")
+        namig = [f"Tako ga uporablja: {viri()[en]}"] if vir == "preverjen" else []
+        if vir in ("preverjen", "vgrajen") and en in druge_oblike():
+            namig.append(f"V rabi je tudi: {', '.join(druge_oblike()[en])}")
+        celica.setToolTip("\n".join(namig))
         celica.setFlags(Qt.ItemIsSelectable | Qt.ItemIsEnabled)
         celica.setForeground(self.palette().placeholderText())
         self.setItem(v, 2, celica)

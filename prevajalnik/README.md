@@ -46,7 +46,7 @@ Prevedeni dokumenti ostanejo na seznamu tudi po zaprtju programa. Če pred prevo
 Prevaja Claude. Program ne išče po spletu in ne uporablja podatkovnih zbirk prevodov. Da so prevodi primerni za psihologijo, mu z vsakim besedilom pošlje še:
 
 - **tvoj slovarček**, ki ima vedno prednost;
-- **vgrajene izraze** ([psihologija.csv](prevajalnik/podatki/psihologija.csv)), ki se pojavijo v besedilu. Pri izrazih s stolpcem `vir` je naveden slovenski članek ali zaključno delo, ki izraz uporablja. Drugi so sestavljeni po splošnem znanju in niso preverjeni v viru;
+- **vgrajene izraze** ([psihologija.csv](prevajalnik/podatki/psihologija.csv)), ki se pojavijo v besedilu. Pri 287 od 326 izrazov je v stolpcu `vir` navedeno zaključno delo iz repozitorija Univerze v Mariboru ali Ljubljani oziroma klasifikacija MKB-10-AM, ki izraz uporablja. Preverjeno je po naslovih, ključnih besedah in povzetkih. Preostalih 39 je sestavljenih po splošnem znanju in niso preverjeni v viru. V stolpcu `tudi` so druge oblike, ki so v rabi; program jih ne označi kot napako;
 - **pravila zapisa**: navedbe v slovenski obliki (Smith in Jones, 2019; Smith idr., 2019), decimalna vejica, nespremenjeni statistični simboli, izvirno ime vprašalnika v oklepaju.
 
 Seznam literature ostane v izvirniku. Prevedeno ime ali postavka vprašalnika ni uradna slovenska priredba, zato pred uporabo preveri, ali ta obstaja.

@@ -209,3 +209,9 @@ def test_drugi_pregled_v_oknu(o, tmp_path, monkeypatch):
     o.pocakaj(lambda: not p.opravilo)
     assert zelje == ["Povezava je obrnjena."] and "Povezava je obrnjena." in o.motorji[-1].klici[0][2]
     assert not p.delo.vrstice[0].opozorila and p.delo.vrstice[0].popravljeno and p.drugace.text() == "Prevedi drugače …"
+
+
+def test_namig_pove_vir_in_druge_oblike(o):
+    t = gui.TabelaIzrazov(gui.oznaci([("social support", "socialna opora"), ("hippocampus", "hipokampus")]))
+    assert t.item(0, 2).text() == "preverjen" and "dk.um.si" in t.item(0, 2).toolTip() and "V rabi je tudi: socialna podpora" in t.item(0, 2).toolTip()
+    assert t.item(1, 2).text() == "vgrajen" and t.item(1, 2).toolTip() == ""

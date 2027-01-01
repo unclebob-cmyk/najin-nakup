@@ -36,16 +36,22 @@ def pravila(podrocje: str) -> str:
 
 
 @lru_cache
-def _psihologija() -> tuple[tuple[str, str, str], ...]:
+def _psihologija() -> tuple[tuple[str, str, str, str], ...]:
     with open(Path(__file__).parent / "podatki/psihologija.csv", encoding="utf-8", newline="") as f:
-        return tuple((v["en"], v["sl"], v["vir"]) for v in csv.DictReader(f, delimiter=";"))
+        return tuple((v["en"], v["sl"], v["vir"], v["tudi"]) for v in csv.DictReader(f, delimiter=";"))
 
 
 def vgrajeni(podrocje: str) -> list[tuple[str, str]]:
     """Izrazi stroke (angleško, slovensko), ki so del programa."""
-    return [(en, sl) for en, sl, _ in _psihologija()] if je_psihologija(podrocje) else []
+    return [(en, sl) for en, sl, *_ in _psihologija()] if je_psihologija(podrocje) else []
 
 
 def viri() -> dict[str, str]:
-    """Kje je bil vgrajeni izraz preverjen: angleški izraz in naslov članka ali zaključnega dela."""
-    return {en: vir for en, _, vir in _psihologija() if vir}
+    """Kje je bil vgrajeni izraz preverjen: angleški izraz in naslov članka, zaključnega dela ali klasifikacije MKB-10-AM."""
+    return {en: vir for en, _, vir, _ in _psihologija() if vir}
+
+
+@lru_cache
+def druge_oblike() -> dict[str, tuple[str, ...]]:
+    """Kateri slovenski izrazi so poleg vgrajenega še v rabi: social support → socialna podpora."""
+    return {en: tuple(tudi.split("/")) for en, _, _, tudi in _psihologija() if tudi}
