@@ -18,6 +18,10 @@ pymupdf.no_recommend_layout()
 
 NADPISANO, LEZECE, SERIFNO, STALNO, KREPKO = 1, 2, 4, 8, 16
 PODPISANO = 64
+# Zastavice v datotekah PDF pogosto lažejo, zato ima ime pisave prednost.
+BREZ_SERIFOV = re.compile(r"(?i)sans|arial|helvet|calibri|carlito|verdana|tahoma|segoe|roboto|lato\b|myriad|frutiger|univers|futura|gill|trebuchet|aptos|"
+                          r"corbel|candara|franklin|avenir|inter\b|montserrat|poppins|optima|gothic|grotes|cmss|dinpro|ubuntu|nunito|raleway")
+S_SERIFI = re.compile(r"(?i)times|roman|serif|garamond|georgia|^cmr|\+cmr|minion|palatino|bookman|century|cambria|caladea|baskerville|bodoni|caslon|charter|utopia|stix|sabon")
 MAT_PISAVE = re.compile(r"(?i)CMMI|CMSY|CMEX|MSAM|MSBM|Math|Symbol|MTEX|MTMI|MTSY|Euclid|StixSize|EUFM|rsfs|wasy")
 ALINEJA = re.compile(r"^\s*(?:[•●○◦▪■□–—‣⁃➢➤✓·\uf0b7\uf0a7\uf0d8]|[-*](?=\s)|\(?(?:\d{1,3}|[a-zA-Z]|[ivxIVX]{1,4})[.)](?=\s))\s*")
 SAMO_ZNAK = re.compile(r"^\s*(?:[•●○◦▪■□‣⁃➢➤✓·\uf0b7\uf0a7\uf0d8–—-]|\(?(?:\d{1,3}|[a-zA-Z]|[ivxIVX]{1,4})[.)])\s*$")
@@ -197,9 +201,10 @@ class Pdf:
         for vrstice in self._stekajoci(odstavki):
             # Alineja na začetku (•, 1.) ostane na svojem mestu, prevedemo samo besedilo za njo.
             prva, alineja = vrstice[0], ""
-            while len(prva.deli) > 1 and not alineja and (not prva.deli[0][0].strip() or SAMO_ZNAK.match(prva.deli[0][0])):
-                alineja = prva.deli.pop(0)[0].strip()
-                prva.bbox.x0 = prva.zacetki.pop(0) and prva.zacetki[0]
+            while len(prva.deli) > 1 and (not prva.deli[0][0].strip() or not alineja and SAMO_ZNAK.match(prva.deli[0][0])):
+                alineja = prva.deli.pop(0)[0].strip() or alineja
+                prva.zacetki.pop(0)
+                prva.bbox.x0 = prva.zacetki[0]
             vsi.append(Odstavek(stran.number, vrstice, alineja=alineja))
         return vsi
 
@@ -254,8 +259,8 @@ class Pdf:
             return False
         if (z.delez(KREPKO) > 0.9) != (v.delez(KREPKO) > 0.9) and (z.delez(KREPKO) < 0.1 or v.delez(KREPKO) < 0.1):
             return False
-        if (z.delez(STALNO) > 0.9) != (v.delez(STALNO) > 0.9):
-            return False
+        if (z.delez(STALNO) > 0.9) != (v.delez(STALNO) > 0.9) and (len(odst) == 1 or z.bbox.width < 0.8 * max(x.bbox.width for x in odst)):
+            return False                # naslov ali uvod, ki mu sledi koda; sredi odstavka je tipkana vrstica le del povedi
         if abs((v.bbox.x0 + v.bbox.x1) - (z.bbox.x0 + z.bbox.x1)) < 0.5 * vel and abs(v.bbox.x0 - z.bbox.x0) > vel:
             return True                 # sredinsko poravnano
         levo = min(x.bbox.x0 for x in (odst[1:] or odst))
@@ -460,7 +465,7 @@ class Pdf:
                 k = round(o.velikost)
                 skale[k] = min(skale.get(k, 1), max(skala, 0.82))
         for o, okvir, telo, slog in naris:
-            s = skale.get(round(o.velikost), 1) if len(o.vrstice) > 2 else 1
+            s = skale.get(round(o.velikost), 1) if len(o.vrstice) > 2 or not slog["krepko"] else 1
             # Prva vrstica prevoda naj sedi na osnovnici prve vrstice izvirnika (0,4 + polovica višine vrstice: pisave MuPDF).
             okvir.y0 = o.vrstice[0].osnovnica - slog["velikost"] * s * (0.4 + 0.5 * self._visina(slog, s))
             stran.insert_htmlbox(okvir, self._sestavi(telo, slog, s), scale_low=0.3, rotate=stran.rotation)
@@ -486,13 +491,16 @@ class Pdf:
     def _okvir(self, stran, o, odst, ovire):
         """Okvir odstavka, razširjen v prazen prostor desno in spodaj (slovensko besedilo je daljše)."""
         b, vel = o.bbox, o.velikost
-        self._poravnaj(o)
         drugi = [d.bbox for d in odst if d is not o]
+        levi_rob = min([d.x0 for d in drugi] + [b.x0])
+        self._poravnaj(o, stran.rect.width / 2, levi_rob)
         besedilni_rob = max([d.x1 for d in drugi if d.x0 <= b.x1] + [b.x1])
         desno, levo = b.x1, b.x0
         if len(o.vrstice) < 3 or o.poravnava == "left":
             if len(o.vrstice) > 1:      # odstavek ne sme čez rob svojega stolpca
                 besedilni_rob = max([d.x1 for d in drugi if abs(d.x0 - b.x0) < 2 * vel] + [b.x1])
+            else:
+                besedilni_rob = max(besedilni_rob, stran.rect.width - levi_rob)
             meja = min(stran.rect.width - 15, max(besedilni_rob, b.x1))
             leva_meja = 15
             for d in drugi + ovire:
@@ -516,7 +524,7 @@ class Pdf:
         return pymupdf.Rect(levo, b.y0, desno + 0.5, max(spodaj, b.y1 + 0.15 * vel))
 
     @staticmethod
-    def _poravnaj(o):
+    def _poravnaj(o, sredina, levi_rob):
         v, vel = o.vrstice, o.velikost
         levi, desni = [x.bbox.x0 for x in v], [x.bbox.x1 for x in v]
         razpon = lambda s: max(s) - min(s)
@@ -528,15 +536,19 @@ class Pdf:
                 o.poravnava = "center"
             elif razpon(desni) < 0.3 * vel and razpon(levi) > vel:
                 o.poravnava = "right"
-            if o.poravnava in ("left", "justify") and len(v) > 2:
+            if o.poravnava in ("left", "justify") and (len(v) > 2 or 0.7 * vel < levi[0] - levi[1] < 3 * vel):
                 o.zamik = levi[0] - min(levi[1:])
-        elif getattr(o, "sredina", None) is not None and abs((levi[0] + desni[0]) / 2 - o.sredina) < 3:
+        elif abs((levi[0] + desni[0]) / 2 - sredina) < 3 and levi[0] > levi_rob + vel:
             o.poravnava = "center"
 
     def _html(self, o: Odstavek) -> tuple[str, dict]:
         pisava, slog = o.vrstice[0].pisava, max(Counter(d[1] for v in o.vrstice for d in v.deli).items(), key=lambda x: x[1])[0]
-        druzina = "monospace" if slog & STALNO else "Times" if slog & SERIFNO or re.search(r"(?i)times|roman|serif|garamond|georgia|cmr|minion|palatino|book", pisava) \
-            and not re.search(r"(?i)sans", pisava) else "Helvetica"
+        serifna = bool(slog & SERIFNO)
+        if BREZ_SERIFOV.search(pisava):
+            serifna = False
+        elif S_SERIFI.search(pisava):
+            serifna = True
+        druzina = "monospace" if slog & STALNO else "Times" if serifna else "Helvetica"
         razmiki = [b.osnovnica - a.osnovnica for a, b in zip(o.vrstice, o.vrstice[1:])]
         visina = min(max(sum(razmiki) / len(razmiki) / o.velikost, 1.0), 1.9) if razmiki else 1.15
         oblika = dict(druzina=druzina, velikost=o.velikost, visina=visina, poravnava=o.poravnava, zamik=o.zamik,
