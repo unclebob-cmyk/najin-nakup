@@ -1,0 +1,46 @@
+name: Prevajalnik
+on:
+  push:
+    paths:
+      - 'prevajalnik/**'
+      - '.github/workflows/prevajalnik.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: prevajalnik-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  sestavi:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: prevajalnik
+    env:
+      PYTHONUTF8: 1
+      PREVAJALNIK_IZPIS: ${{ github.workspace }}/samotest.txt
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: prevajalnik/requirements*.txt
+      - run: pip install -r requirements-razvoj.txt
+      - run: python -X faulthandler -m pytest -q -rs -o faulthandler_timeout=90 testi       # če kateri obstane, izpiše, kje
+        timeout-minutes: 10
+      - run: python sestavi.py
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - name: Preizkus sestavljenega programa
+        run: |
+          izid=0; dist/Prevajalnik.exe --samotest || izid=$?
+          cat "$PREVAJALNIK_IZPIS"
+          exit $izid
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Prevajalnik-Windows
+          path: prevajalnik/dist/*
+          if-no-files-found: error
