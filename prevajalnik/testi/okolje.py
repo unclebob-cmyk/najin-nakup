@@ -1,7 +1,9 @@
 """Okno z nadomestnim prevajalnikom za preizkuse."""
+import sys
 import time
 
 import docx
+from PySide6.QtGui import QFont
 
 from pomoc import Motor
 from prevajalnik import gui
@@ -13,6 +15,8 @@ class Okolje:
 
     def __init__(self):
         self.app, self.napake, self.motorji, self.prevedi = gui.pripravi_aplikacijo(), [], [], None
+        if sys.platform == "win32":
+            self.app.setFont(QFont("Segoe UI", 9))
         self.okno = gui.Okno(self.motor)
 
     def motor(self, preklic):
