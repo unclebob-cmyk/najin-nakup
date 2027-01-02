@@ -6,6 +6,7 @@ import io
 import posixpath
 import re
 import zipfile
+import zlib
 from pathlib import Path
 
 from lxml import etree
@@ -406,15 +407,22 @@ class Office:
     def __init__(self, pot: Path, vrsta: str):
         self.pot, self.vrsta = pot, vrsta
         self.opozorila: list[str] = []
+        vsebina, program = pot.read_bytes(), "Wordu" if vrsta == "word" else "PowerPointu"     # izvirnika ne držimo odprtega, sicer ga Windows zaklene
+        if vsebina[:4] == b"\xd0\xcf\x11\xe0":
+            if "EncryptedPackage".encode("utf-16-le") in vsebina:
+                raise NapakaDatoteke(f"Datoteka je zaščitena z geslom. Odpri jo v {program}, odstrani geslo, jo shrani in dodaj znova.")
+            raise NapakaDatoteke(f"Datoteka je v stari obliki. Odpri jo v {program} in jo shrani kot {'.docx' if vrsta == 'word' else '.pptx'}.")
         try:
-            self.zip = zipfile.ZipFile(io.BytesIO(pot.read_bytes()))      # izvirnika ne držimo odprtega, sicer ga Windows zaklene
+            self.zip = zipfile.ZipFile(io.BytesIO(vsebina))
+            if self.zip.testzip():          # poškodovan del bi se pokazal šele ob shranjevanju, ko je prevod že narejen
+                raise zipfile.BadZipFile
             self.imena = self.zip.namelist()
             glavni = "word/document.xml" if vrsta == "word" else "ppt/presentation.xml"
             if b"purl.oclc.org/ooxml" in self.zip.read(glavni):
                 raise NapakaDatoteke("Datoteka je shranjena v obliki »Strict Open XML«. Odpri jo in jo shrani kot običajen "
                                      + ("Wordov dokument (.docx)." if vrsta == "word" else "PowerPoint (.pptx)."))
-        except (zipfile.BadZipFile, KeyError) as e:
-            raise NapakaDatoteke("Datoteke ni mogoče prebrati. Morda je poškodovana ali zaščitena z geslom.") from e
+        except (zipfile.BadZipFile, KeyError, zlib.error, EOFError, NotImplementedError, RuntimeError) as e:
+            raise NapakaDatoteke(f"Datoteka je poškodovana. Odpri jo v {program}, jo shrani pod novim imenom in dodaj to kopijo.") from e
         self.drevesa: dict[str, etree._ElementTree] = {}
         self.odstavki: list[Odstavek] = []
         self.oznake: list[tuple[etree._Element, Segment]] = []

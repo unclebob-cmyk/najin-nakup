@@ -22,13 +22,19 @@ NADPISANO, LEZECE, SERIFNO, STALNO, KREPKO = 1, 2, 4, 8, 16
 PODPISANO = 64
 # Zastavice v datotekah PDF pogosto lažejo, zato ima ime pisave prednost.
 BREZ_SERIFOV = re.compile(r"(?i)sans|arial|helvet|calibri|carlito|verdana|tahoma|segoe|roboto|lato\b|myriad|frutiger|univers|futura|gill|trebuchet|aptos|"
-                          r"corbel|candara|franklin|avenir|inter\b|montserrat|poppins|optima|gothic|grotes|cmss|dinpro|ubuntu|nunito|raleway")
-S_SERIFI = re.compile(r"(?i)times|roman|serif|garamond|georgia|^cmr|\+cmr|minion|palatino|bookman|century|cambria|caladea|baskerville|bodoni|caslon|charter|utopia|stix|sabon")
-TIPKANE = re.compile(r"(?i)mono|cour|code|consol|typewriter|cmtt|cmsltt|menlo|inconsolata|fixed")
+                          r"corbel|candara|franklin|avenir|avantgarde|akzidenz|eurostile|swiss|interstate|lucidagrande|inter\b|montserrat|poppins|optima|gothic|grotes|cmss|sfs[sxio]\d|nimbussan|dinpro|ubuntu|nunito|raleway")
+S_SERIFI = re.compile(r"(?i)times|roman|serif|garamond|georgia|\bcm(?:r|b|ti|sl|cs)|\bsf(?:rm|b[xil]|ti|sl|cc)\d|nimbusrom|minion|palatino|bookman|century|cambria|caladea|baskerville|bodoni|caslon|charter|utopia|stix|sabon")
+TIPKANE = re.compile(r"(?i)mono|cour|code|consol|typewriter|cmtt|cmsltt|cmitt|\bsf(?:tt|it|st)\d|menlo|inconsolata|fixed")
+KREPKE = re.compile(r"(?i)bold|black|heavy|-bd|demi|-medi(?![a-z])|-mediital|\bcm(?:b|ssbx|ssdc)|\bsf(?:b[xil]|sx|so)\d")      # tudi pisave LaTeXa: CMBX, CMTI …
+NAGNJENE = re.compile(r"(?i)ital|obli|slant|-it\b|\bcm(?:ti|sl|bxti|bxsl|ssi|itt)|\bsf(?:ti|sl|b[il]|si|so|it|st)\d")
 MAT_PISAVE = re.compile(r"(?i)CMMI|CMSY|CMEX|MSAM|MSBM|Math|Symbol|MTEX|MTMI|MTSY|Euclid|StixSize|EUFM|rsfs|wasy")
 ALINEJA = re.compile(r"^\s*(?:[•●○◦▪■□–—‣⁃➢➤✓·\uf0b7\uf0a7\uf0d8]|[-*](?=\s)|\(?(?:\d{1,3}|[a-zA-Z]|[ivxIVX]{1,4})[.)](?=\s))\s*")
 SAMO_ZNAK = re.compile(r"^\s*(?:[•●○◦▪■□‣⁃➢➤✓·\uf0b7\uf0a7\uf0d8–—-]|\(?(?:\d{1,3}|[a-zA-Z]|[ivxIVX]{1,4})[.)])\s*$")
 BESEDA = re.compile(r"[^\W\d_]{3,}")
+# Pisava Symbol: Word grške črke in znake v PDF zapiše na zasebna mesta (U+F061 namesto α).
+SIMBOLI = dict(zip([0xF000 + ord(c) for c in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ+-=<>()[]/,.%0123456789"],
+                   "αβχδεφγηιϕκλμνοπθρστυϖωξψζΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ+−=<>()[]/,.%0123456789"))
+SIMBOLI |= {0xF0A3: "≤", 0xF0B3: "≥", 0xF0B1: "±", 0xF0B4: "×", 0xF0B9: "≠", 0xF0BB: "≈", 0xF0D7: "⋅", 0xF0E5: "∑", 0xF0D6: "√", 0xF0A5: "∞", 0xF0AE: "→"}
 FUNKCIJE = {"sin", "cos", "tan", "log", "exp", "max", "min", "lim", "arg", "det", "var", "cov", "mod", "sup", "inf", "div", "rot", "grad"}
 
 
@@ -63,6 +69,8 @@ class Odstavek:
     noga: bool = False            # ponavljajoča se glava ali noga strani
     stevilka: bool = False        # številka v tabeli, ki ji zamenjamo samo ločila
     alineja: str = ""             # »•« ali »1.«, ki v PDF-ju ostane na svojem mestu
+    nadaljuje: bool = False       # drugi del odstavka, ki se ovija okoli okvirja ali slike
+    lega: tuple | None = None     # napis v drugi smeri kot besedilo strani, npr. ob navpični osi grafa
 
     def __post_init__(self):
         self.uredi()
@@ -85,15 +93,35 @@ class Odstavek:
 def _slog(span) -> int:
     ime = span["font"]
     slog = span["flags"] & (LEZECE | SERIFNO | STALNO | KREPKO)
-    if re.search(r"(?i)bold|black|heavy|semibold|-bd|demi", ime):
+    if KREPKE.search(ime):
         slog |= KREPKO
-    if re.search(r"(?i)ital|obli|-it\b", ime):
+    if NAGNJENE.search(ime):
         slog |= LEZECE
     if TIPKANE.search(ime):
         slog |= STALNO
     elif BREZ_SERIFOV.search(ime) or S_SERIFI.search(ime):
         slog &= ~STALNO
     return slog
+
+
+# Delci vsebine strani: niz z ukazom ' ali ", drugi nizi, komentarji in slike v vrstici (v njih ne smemo ničesar zamenjati).
+_NIZ = rb"\((?:[^()\\]|\\.|\((?:[^()\\]|\\.|\((?:[^()\\]|\\.)*\))*\))*\)|<[0-9A-Fa-f\s]*>"
+UKAZI = re.compile(rb"(?s)(?P<slika>\bBI\b.*?\bID\s.*?\sEI\b)|(?P<komentar>%[^\r\n]*)|(?:(?P<tw>[-+.\d]+)\s+(?P<tc>[-+.\d]+)\s*)?(?P<niz>" + _NIZ + rb")(?:\s*(?P<ukaz>['\"]))?")
+
+
+def _zamenjaj_ukaz(m) -> bytes:
+    if m["ukaz"] == b"'" and m["tw"] is None:
+        return b" T* " + m["niz"] + b" Tj "
+    if m["ukaz"] == b'"' and m["tw"] is not None:
+        return m["tw"] + b" Tw " + m["tc"] + b" Tc T* " + m["niz"] + b" Tj "
+    return m[0]
+
+
+def _besedilo_strani(stran, zastavice: int) -> list[dict]:
+    """Bloki besedila na strani. Izpolnjena polja obrazcev in opombe bralca niso del dokumenta; če bi jih prevedli, bi prevod ležal čez izvirnik."""
+    if stran.first_widget or stran.first_annot:
+        return pymupdf.TextPage(stran.get_displaylist(annots=0).get_textpage(zastavice)).extractDICT()["blocks"]
+    return stran.get_text("dict", flags=zastavice)["blocks"]
 
 
 class Pdf:
@@ -110,8 +138,11 @@ class Pdf:
         self.opis = f"{n} " + ({1: "stran", 2: "strani", 3: "strani", 4: "strani"}.get(n % 100, "strani"))
         self.skeni: list[int] = []
         self.odstavki: list[list[Odstavek]] = []
+        self.poenostavljeni: set[int] = set()
+        self.tipkan = False
         self.prikaz: dict[int, int] = {}                            # zasuk strani, ki ga ob shranjevanju vrnemo
         self.lezece: dict[int, tuple[pymupdf.Matrix, int]] = {}     # strani z zasukanim besedilom: (pretvorba v vodoravno lego, zasuk)
+        self.ob_strani: dict[int, list[Odstavek]] = {}              # navpični napisi na sicer vodoravni strani
         for stran in self.doc:
             if self._je_sken(stran):
                 self.skeni.append(stran.number)
@@ -119,6 +150,8 @@ class Pdf:
             else:
                 self._vodoravno(stran)
                 self.odstavki.append(self._odstavki(stran))
+                if self.izhod == "pdf":
+                    self.ob_strani[stran.number] = self._ob_strani(stran)
         if self.skeni and len(self.skeni) < n and self.izhod == "pdf" and len(self.skeni) <= max(2, n // 10):
             # Platnice in posamezne slikovne strani ne smejo spremeniti cele knjige v Word.
             strani = ", ".join(str(s + 1) for s in self.skeni)
@@ -158,14 +191,18 @@ class Pdf:
             self.prikaz[stran.number] = stran.rotation
             stran.set_rotation(0)
         smeri = Counter()
-        for blok in stran.get_text("dict", flags=pymupdf.TEXT_MEDIABOX_CLIP)["blocks"]:
+        for blok in _besedilo_strani(stran, pymupdf.TEXT_MEDIABOX_CLIP):
             for v in blok.get("lines", ()):
                 smeri[tuple(map(round, v["dir"]))] += sum(len(s["text"].strip()) for s in v["spans"])
-        s, v = stran.rect.width, stran.rect.height
-        lega = {(0, -1): (pymupdf.Matrix(0, 1, -1, 0, v, 0), 90), (0, 1): (pymupdf.Matrix(0, -1, 1, 0, 0, s), 270),
-                (-1, 0): (pymupdf.Matrix(-1, 0, 0, -1, s, v), 180)}.get(smeri.most_common(1)[0][0]) if smeri else None
-        if lega:
+        lega = self._lege(stran).get(smeri.most_common(1)[0][0]) if smeri else None
+        if lega and lega[1]:
             self.lezece[stran.number] = lega
+
+    @staticmethod
+    def _lege(stran) -> dict:
+        s, v = stran.rect.width, stran.rect.height
+        return {(1, 0): (pymupdf.Matrix(1, 1), 0), (0, -1): (pymupdf.Matrix(0, 1, -1, 0, v, 0), 90),
+                (0, 1): (pymupdf.Matrix(0, -1, 1, 0, 0, s), 270), (-1, 0): (pymupdf.Matrix(-1, 0, 0, -1, s, v), 180)}
 
     def _lega(self, stran) -> tuple[pymupdf.Matrix, int]:
         return self.lezece.get(stran.number, (pymupdf.Matrix(1, 1), 0))
@@ -181,14 +218,14 @@ class Pdf:
         nova.show_pdf_page(nova.rect, self.doc, stran.number, rotate=-self._lega(stran)[1])
         return nova
 
-    def _vrstice(self, stran) -> list[Vrstica]:
+    def _vrstice(self, stran, lega=None) -> list[Vrstica]:
         zastavice = pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_CID_FOR_UNKNOWN_UNICODE | pymupdf.TEXT_MEDIABOX_CLIP
-        vse, lega = [], self._lega(stran)[0]
-        for nb, blok in enumerate(stran.get_text("dict", flags=zastavice)["blocks"]):
+        vse, lega = [], (lega or self._lega(stran))[0]
+        for nb, blok in enumerate(_besedilo_strani(stran, zastavice)):
             surove = []
             for v in blok.get("lines", ()):
                 if abs(v["dir"][0] * lega.a + v["dir"][1] * lega.c - 1) > 0.02:
-                    continue            # besedilo v drugi smeri pustimo pri miru
+                    continue            # besedilo v drugi smeri
                 deli = [s for s in v["spans"] if s["text"]]
                 for s in deli:
                     s["bbox"], s["origin"] = tuple(pymupdf.Rect(s["bbox"]) * lega), tuple(pymupdf.Point(s["origin"]) * lega)
@@ -210,9 +247,37 @@ class Pdf:
                         skupaj[-1].extend(deli)
                         continue
                 skupaj.append(list(deli))
-            for deli in skupaj:
+            for deli in self._razvlecene(skupaj):
                 vse.append(self._vrstica(deli, nb))
         return vse
+
+    @staticmethod
+    def _razvlecene(kosi: list[list]) -> list[list]:
+        """Obojestransko poravnana vrstica ima lahko med besedami zelo široke presledke. Od vrstice tabele jo ločimo po sosednji
+        vrstici, ki brez prekinitve sega od roba do roba."""
+        levo, desno, osn = (lambda k: k[0]["bbox"][0]), (lambda k: k[-1]["bbox"][2]), (lambda k: k[0]["origin"][1])
+        besed = lambda k: len(BESEDA.findall("".join(s["text"] + " " for s in k)))
+        izhod: list[list] = []
+        i = 0
+        while i < len(kosi):
+            j, vel = i + 1, max(s["size"] for s in kosi[i])
+            while j < len(kosi) and abs(osn(kosi[j]) - osn(kosi[i])) < 0.1 * vel and 0 < levo(kosi[j]) - desno(kosi[j - 1]) < 2.3 * vel:
+                j += 1
+            # Oznaka na začetku ([15], 3.) ostane posebej, zato poskusimo tudi brez prvega kosa.
+            for zac in range(i, min(i + 2, j - 1)):
+                niz = kosi[zac:j]
+                if besed([s for k in niz for s in k]) >= 3 and sum(besed(k) > 0 for k in niz) > len(niz) / 2 \
+                        and not any(_slog(s) & STALNO for k in niz for s in k) \
+                        and any(0.6 * vel < abs(osn(x) - osn(niz[0])) < 1.7 * vel and abs(desno(x) - desno(niz[-1])) < 0.6 * vel
+                                and abs(levo(niz[0]) - levo(x)) < 3 * vel and besed(x) > 3 for x in kosi):
+                    for k in niz[1:]:
+                        k[0]["text"] = " " + k[0]["text"].lstrip()
+                    izhod += kosi[i:zac] + [[s for k in niz for s in k]]
+                    break
+            else:
+                izhod += kosi[i:j]
+            i = j
+        return izhod
 
     @staticmethod
     def _vrstica(spani, nb) -> Vrstica:
@@ -221,9 +286,15 @@ class Pdf:
         bbox = pymupdf.Rect()
         deli, zadnja = [], None
         for s in spani:
-            if s["text"].strip():
-                bbox = pymupdf.Rect(s["bbox"]) if bbox.is_empty else bbox | pymupdf.Rect(s["bbox"])
             slog = _slog(s)
+            if s["text"].strip():
+                # Presledki na robovih (naslov, v tipkanem besedilu na sredino pomaknjen s presledki) ne zasedajo prostora.
+                r, znakov = pymupdf.Rect(s["bbox"]), len(s["text"])
+                presledek = r.width / znakov if slog & STALNO else min(0.25 * s["size"], r.width / znakov)
+                r.x0 += presledek * (znakov - len(s["text"].lstrip()))
+                r.x1 -= presledek * (znakov - len(s["text"].rstrip()))
+                s["bbox"] = tuple(r)
+                bbox = r if bbox.is_empty else bbox | r
             if s["size"] < 0.85 * velikost and s["text"].strip():
                 # MuPDF besedilu za indeksom včasih pripiše osnovnico indeksa, zato primerjamo s prejšnjim delom.
                 odmik = (osnovnica if zadnja is None else zadnja) - s["origin"][1]
@@ -235,8 +306,26 @@ class Pdf:
                 zadnja = s["origin"][1]
             if MAT_PISAVE.search(s["font"]):
                 slog |= 128
-            deli.append((s["text"].replace("\u00a0", " ").replace("\t", " "), slog, s["color"], s["size"]))
+            besedilo = s["text"].translate(SIMBOLI) if "symbol" in s["font"].lower() else s["text"]
+            deli.append((besedilo.replace("\u00a0", " ").replace("\t", " "), slog, s["color"], s["size"]))
         return Vrstica(bbox, deli, osnovnica, velikost, nb, glavni["font"], [s["bbox"][0] for s in spani])
+
+    def _ob_strani(self, stran) -> list[Odstavek]:
+        """Napisi ob navpičnih oseh grafov in v zasukanih glavah tabel. Pripisi na robu strani (arXiv, založnik) ostanejo, kot so."""
+        glavna = self._lega(stran)
+        telo = [o.bbox * ~glavna[0] for o in self.odstavki[stran.number]]
+        izhod = []
+        for lega in self._lege(stran).values():
+            if lega[1] in (glavna[1], (glavna[1] + 180) % 360):
+                continue
+            for v in self._vrstice(stran, lega):
+                o = Odstavek(stran.number, [v], lega=lega)
+                r = o.bbox * ~lega[0]
+                zunaj = telo and (r.x1 < min(t.x0 for t in telo) or r.x0 > max(t.x1 for t in telo)
+                                  or r.y1 < min(t.y0 for t in telo) or r.y0 > max(t.y1 for t in telo))
+                if self._za_prevod(o) and not (zunaj and len(o.besedilo) > 45) and not o.besedilo.strip().startswith("arXiv:"):
+                    izhod.append(o)
+        return izhod
 
     def _odstavki(self, stran) -> list[Odstavek]:
         odstavki: list[list[Vrstica]] = []
@@ -253,8 +342,20 @@ class Pdf:
                 alineja = prva.deli.pop(0)[0].strip() or alineja
                 prva.zacetki.pop(0)
                 prva.bbox.x0 = prva.zacetki[0]
-            vsi.append(Odstavek(stran.number, vrstice, alineja=alineja))
+            meja = self._ob_okvirju(vrstice)
+            vsi.append(Odstavek(stran.number, vrstice[:meja], alineja=alineja))
+            if meja:
+                vsi.append(Odstavek(stran.number, vrstice[meja:], nadaljuje=True))
         return vsi
+
+    @staticmethod
+    def _ob_okvirju(vrstice: list[Vrstica]) -> int | None:
+        """Besedilo, ki se ovija okoli okvirja ali slike, ima ožji in širši del. Vrne mesto preloma, da prevod ne seže čez okvir."""
+        desno, vel = [v.bbox.x1 for v in vrstice], vrstice[0].velikost
+        for i in range(1, len(vrstice)):
+            if i >= 3 and desno[i] > max(desno[:i]) + 5 * vel or len(vrstice) - i >= 4 and min(desno[:i]) > max(desno[i:]) + 5 * vel:
+                return i
+        return None
 
     @staticmethod
     def _stekajoci(odstavki: list[list[Vrstica]]) -> list[list[Vrstica]]:
@@ -361,6 +462,8 @@ class Pdf:
         for o in vsi:
             self.telo[round(o.velikost)] += len(o.besedilo)
         self.telo = self.telo.most_common(1)[0][0] if self.telo else 11
+        vrstice = [v for o in vsi for v in o.vrstice]
+        self.tipkan = sum(len(v.besedilo) * v.delez(STALNO) for v in vrstice) > 0.85 * sum(len(v.besedilo) for v in vrstice)
         besednjak = Counter(b.lower() for o in vsi for v in o.vrstice for b in re.findall(r"[\w-]+", v.besedilo))
         self.segmenti: list[Segment] = []
         uporabljeni: set[int] = set()
@@ -376,6 +479,11 @@ class Pdf:
             for n, del_ in enumerate(skupina):
                 del_.segment, del_.del_ = segment, n
             self.segmenti.append(segment)
+        napisi = [o for st in self.ob_strani.values() for o in st]
+        for o in napisi:
+            o.segment = Segment(self._oznaci([o], besednjak), "label or table cell", f"Stran {o.stran + 1}")
+        if napisi:
+            self.segmenti = sorted(self.segmenti + [o.segment for o in napisi], key=lambda s: int(s.mesto.split()[1]))
 
     def _stevilke(self):
         """Številke v tabelah dobijo slovenska ločila. Tabele pogosto nimajo črt, zato jih prepoznamo po poravnavi."""
@@ -443,8 +551,11 @@ class Pdf:
         mat = sum(v.delez(128) * len(v.besedilo) for v in o.vrstice) / max(1, sum(len(v.besedilo) for v in o.vrstice))
         if mat > 0.3 and len(besede) < 4:
             return False                # samostojna enačba
-        if all(v.delez(STALNO) > 0.9 for v in o.vrstice) and re.search(r"[{};=<>()\[\]]|^\s*[#$>]", besedilo):
-            return False                # programska koda
+        if all(v.delez(STALNO) > 0.9 for v in o.vrstice):
+            if self.tipkan:             # cel dokument v pisavi pisalnega stroja: prevedemo vse razen kode in tabel, poravnanih s presledki
+                return not re.search(r"[{}]|<-|==|^\s*[#$>]", besedilo) and not re.search(r"\S {3,}\S.*\S {3,}\S", besedilo)
+            if len(besede) < 5 or re.search(r"[{};=<>()\[\]]|^\s*[#$>]|\S {3,}\S", besedilo) or len(re.findall(r"\S*\d\S*", besedilo)) > len(besede) / 3:
+                return False            # programska koda ali izpis statističnega programa
         return True
 
     def _vrsta(self, o: Odstavek) -> str:
@@ -457,6 +568,8 @@ class Pdf:
 
     def _nadaljevanje(self, vsi, i, o):
         """Poved, prekinjena na koncu stolpca ali strani, se nadaljuje v enem od naslednjih odstavkov."""
+        if i + 1 < len(vsi) and vsi[i + 1].nadaljuje:
+            return vsi[i + 1]
         if len(o.vrstice) < 2 or o.vrstice[-1].bbox.width < 0.7 * o.bbox.width:
             return None                 # prekinjen odstavek ima polno zadnjo vrstico; celica tabele je običajno nima
         if re.search(r"[.!?:;]['\"”’»)\]]*[\d,\s]*$", o.besedilo) or o.noga:
@@ -540,12 +653,25 @@ class Pdf:
         return [self._shrani_pdf(prosta_pot(mapa, ime, ".pdf"))]
 
     def _shrani_pdf(self, pot: Path) -> Path:
+        izris, listi = io.BytesIO(), []         # vse prevode narišemo v en dokument, da se pisave shranijo samo enkrat
+        self.pisar = pymupdf.DocumentWriter(izris)
         for stran, odst in zip(self.doc, self.odstavki):
-            prevedeni = [o for o in odst if o.segment and o.segment.prevod is not None]
-            if prevedeni:
-                self._zapisi_stran(stran, odst, prevedeni)
-            if stran.number in self.prikaz:
-                stran.set_rotation(self.prikaz[stran.number])
+            skupine = [(self._lega(stran), odst)]
+            skupine += [(lega, [o for o in self.ob_strani.get(stran.number, ()) if o.lega is lega]) for lega in
+                        {id(o.lega): o.lega for o in self.ob_strani.get(stran.number, ())}.values()]
+            skupine = [(lega, vsi, pr) for lega, vsi in skupine if (pr := [o for o in vsi if o.segment and o.segment.prevod is not None])]
+            if skupine:
+                self._pobrisi(stran, [(lega, pr) for lega, _, pr in skupine])
+            for lega, vsi, prevedeni in skupine:
+                self._narisi(stran, lega, vsi, prevedeni)
+                listi.append((stran.number, lega[1]))
+        self.pisar.close()
+        if listi:
+            prevodi = pymupdf.open("pdf", izris)
+            for n, (stran, zasuk) in enumerate(listi):
+                self.doc[stran].show_pdf_page(self.doc[stran].rect, prevodi, n, rotate=zasuk)
+        for n, zasuk in self.prikaz.items():
+            self.doc[n].set_rotation(zasuk)
         if self.kazalo:
             for vnos, s in zip(self.kazalo, self.kazalo_segmenti):
                 if s.prevod:
@@ -562,15 +688,17 @@ class Pdf:
         self.doc.save(pot, garbage=3, deflate=True, use_objstms=1)
         return pot
 
-    def _zapisi_stran(self, stran, odst, prevedeni):
-        lega, zasuk = self._lega(stran)
-        nazaj = ~lega
+    def _pobrisi(self, stran, skupine):
+        """Izvirno besedilo odstrani, slike, črte in povezave ostanejo."""
+        self._poenostavi(stran)
         povezave = [p for p in stran.get_links() if p["kind"] in (pymupdf.LINK_URI, pymupdf.LINK_GOTO, pymupdf.LINK_NAMED)]
-        for o in prevedeni:
-            for v in o.vrstice:
-                r = v.bbox
-                visina = r.height
-                stran.add_redact_annot(pymupdf.Rect(r.x0 + 0.2, r.y0 + 0.3 * visina, r.x1 - 0.2, r.y1 - 0.3 * visina) * nazaj, fill=False, cross_out=False)
+        for (lega, _), prevedeni in skupine:
+            nazaj = ~lega
+            for o in prevedeni:
+                for v in o.vrstice:
+                    r = v.bbox
+                    visina = r.height
+                    stran.add_redact_annot(pymupdf.Rect(r.x0 + 0.2, r.y0 + 0.3 * visina, r.x1 - 0.2, r.y1 - 0.3 * visina) * nazaj, fill=False, cross_out=False)
         stran.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE)
         ostale = {(p["kind"], tuple(round(x) for x in p["from"])) for p in stran.get_links()}
         for p in povezave:
@@ -579,7 +707,23 @@ class Pdf:
                     stran.insert_link({k: w for k, w in p.items() if k not in ("xref", "id")})
                 except Exception:
                     pass                # povezava na neobstoječ cilj
-        ovire = self._ovire(stran, odst)
+
+    def _poenostavi(self, stran):
+        """Ukaza ' in " za izpis besedila zamenja z običajnima T* in Tj, ker knjižnica sicer izvirnika ne pobriše pravilno."""
+        for xref in {*stran.get_contents(), *(x[0] for x in stran.get_xobjects())} - self.poenostavljeni:
+            self.poenostavljeni.add(xref)
+            try:
+                vsebina = self.doc.xref_stream(xref) or b""
+            except Exception:
+                continue
+            if b"'" in vsebina or b'"' in vsebina:
+                nova = UKAZI.sub(_zamenjaj_ukaz, vsebina)
+                if nova != vsebina:
+                    self.doc.update_stream(xref, nova)
+
+    def _narisi(self, stran, lega, odst, prevedeni):
+        platno = self.pisar.begin_page(stran.rect * lega[0])
+        ovire = self._ovire(stran, odst) if prevedeni[0].lega is None else []
         naris = [(o, self._okvir(stran, o, odst, ovire), *self._html(o)) for o in prevedeni]
         # Enako velike odstavke na strani pomanjšamo enako, da besedilo ne skače.
         skale: dict = {}
@@ -588,28 +732,21 @@ class Pdf:
                 skala = self._skala(telo, slog, okvir)
                 k = round(o.velikost)
                 skale[k] = min(skale.get(k, 1), max(skala, 0.82))
-        stevilke = []
         for o, okvir, telo, slog in naris:
-            s = skale.get(round(o.velikost), 1) if len(o.vrstice) > 2 or not (slog["krepko"] or o.stevilka) else 1
+            s = skale.get(round(o.velikost), 1) if len(o.vrstice) > 2 or not (slog["krepko"] or o.stevilka or o.lega) else 1
             if len(o.vrstice) == 1:
                 s = self._v_eno_vrstico(telo, slog, okvir, s)
-            # Prva vrstica prevoda naj sedi na osnovnici prve vrstice izvirnika (0,4 + polovica višine vrstice: pisave MuPDF).
-            okvir.y0 = o.vrstice[0].osnovnica - slog["velikost"] * s * (0.4 + 0.5 * self._visina(slog, s))
-            if o.stevilka:
-                stevilke.append((okvir, self._sestavi(telo, slog, s)))
-            else:
-                stran.insert_htmlbox(okvir * nazaj, self._sestavi(telo, slog, s), scale_low=0.3, rotate=zasuk)
-        if stevilke:                    # v velikih tabelah jih je več sto, zato jih izrišemo naenkrat
-            izris = io.BytesIO()
-            pisar = pymupdf.DocumentWriter(izris)
-            platno = pisar.begin_page(self._okvir_strani(stran))
-            for okvir, telo in stevilke:
-                zgodba = pymupdf.Story(telo, user_css="body{margin:1px}")
-                zgodba.place(okvir)
-                zgodba.draw(platno)
-            pisar.end_page()
-            pisar.close()
-            stran.show_pdf_page(stran.rect, pymupdf.open("pdf", izris), 0, rotate=zasuk)
+            dno = okvir.y1
+            while True:
+                # Prva vrstica prevoda naj sedi na osnovnici prve vrstice izvirnika (0,4 + polovica višine vrstice: pisave MuPDF).
+                okvir.y0 = o.vrstice[0].osnovnica - slog["velikost"] * s * (0.4 + 0.5 * self._visina(slog, s))
+                okvir.y1 = max(dno, okvir.y0 + 4)
+                zgodba = pymupdf.Story(self._sestavi(telo, slog, s), user_css="body{margin:1px}")
+                if not zgodba.place(okvir)[0] or s < 0.3:
+                    break
+                s *= 0.95
+            zgodba.draw(platno)
+        self.pisar.end_page()
 
     def _ovire(self, stran, odst):
         """Kar omejuje širjenje okvirjev: črte tabel in slike."""
@@ -633,6 +770,11 @@ class Pdf:
     def _okvir(self, stran, o, odst, ovire):
         """Okvir odstavka, razširjen v prazen prostor desno in spodaj (slovensko besedilo je daljše)."""
         b, vel, velikost = o.bbox, o.velikost, self._okvir_strani(stran)
+        if o.lega:                      # napis ob osi: na sredini istega mesta, prostora ima do sosednjega napisa v isti vrsti
+            o.poravnava, o.zamik = "center", 0.0
+            rob = min([0.3 * b.width + 2 * vel, b.x0 - 4, (stran.rect * o.lega[0]).x1 - b.x1 - 4]
+                      + [max(d.bbox.x0 - b.x1, b.x0 - d.bbox.x1) / 2 for d in odst if d is not o and d.bbox.y0 < b.y1 and d.bbox.y1 > b.y0])
+            return pymupdf.Rect(b.x0 - max(rob, 1), b.y0, b.x1 + max(rob, 1), b.y1 + 2 * vel)
         if o.stevilka:                  # sredinsko na istem mestu, da stolpec ostane poravnan, četudi je pisava malo ožja ali širša
             o.poravnava, o.zamik = "center", 0.0
             rob = 0.06 * b.width + 1
@@ -640,6 +782,9 @@ class Pdf:
         drugi = [d.bbox for d in odst if d is not o]
         levi_rob = min([d.x0 for d in drugi] + [b.x0])
         self._poravnaj(o, velikost.width / 2, levi_rob)
+        prva, spodaj_levo = o.vrstice[0].bbox, min((v.bbox.x0 for v in o.vrstice[1:]), default=b.x1)
+        if any(d.x1 <= prva.x0 + 1 and d.x1 > spodaj_levo and d.y0 < prva.y1 - 0.4 * vel and d.y1 > prva.y0 + 0.4 * vel for d in drugi):
+            o.poravnava, o.zamik = "left", prva.x0 - spodaj_levo        # (35) Besedilo, ki se v drugi vrstici vrne pod oznako
         besedilni_rob = max([d.x1 for d in drugi if d.x0 <= b.x1] + [b.x1])
         desno, levo = b.x1, b.x0
         if len(o.vrstice) < 3 or o.poravnava == "left":
@@ -682,8 +827,10 @@ class Pdf:
                 o.poravnava = "center"
             elif razpon(desni) < 0.3 * vel and razpon(levi) > vel:
                 o.poravnava = "right"
-            if o.poravnava in ("left", "justify") and (len(v) > 2 or 0.7 * vel < levi[0] - levi[1] < 3 * vel):
+            if o.poravnava in ("left", "justify") and (len(v) > 2 or 0.7 * vel < abs(levi[0] - levi[1]) < 3 * vel):
                 o.zamik = levi[0] - min(levi[1:])
+            if o.alineja and o.poravnava in ("center", "right"):        # za oznako na levi besedilo ne more biti poravnano drugače
+                o.poravnava, o.zamik = "left", max(0.0, levi[0] - min(levi[1:]))
         elif abs((levi[0] + desni[0]) / 2 - sredina) < 3 and levi[0] > levi_rob + vel:
             o.poravnava = "center"
 
@@ -759,7 +906,8 @@ class Pdf:
 
     @staticmethod
     def _sestavi(telo, f, skala):
-        return (f'<div style="margin:0;padding:0;font-family:{f["druzina"]};font-size:{f["velikost"] * skala:.2f}pt;'
+        # Pri visečem zamiku (seznam literature) se odmaknejo vse vrstice razen prve.
+        return (f'<div style="margin:0 0 0 {max(0, -f["zamik"]):.1f}pt;padding:0;font-family:{f["druzina"]};font-size:{f["velikost"] * skala:.2f}pt;'
                 f'line-height:{Pdf._visina(f, skala):.3f};text-align:{f["poravnava"]};color:{f["barva"]};'
                 f'text-indent:{f["zamik"]:.1f}pt;font-weight:{"bold" if f["krepko"] else "normal"};'
                 f'font-style:{"italic" if f["lezece"] else "normal"}">{telo}</div>')

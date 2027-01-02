@@ -107,7 +107,25 @@ def test_powerpoint(tmp_path, prevedi):
 def test_poskodovana_in_stara_datoteka(tmp_path):
     (tmp_path / "a.docx").write_bytes(b"ni zip")
     (tmp_path / "a.doc").write_bytes(b"staro")
-    with pytest.raises(NapakaDatoteke, match="geslom"):
-        odpri(tmp_path / "a.docx")
+    (tmp_path / "geslo.docx").write_bytes(b"\xd0\xcf\x11\xe0" + "EncryptedPackage".encode("utf-16-le"))
+    (tmp_path / "staro.pptx").write_bytes(b"\xd0\xcf\x11\xe0 PowerPoint 97")
+    for ime, sporocilo in (("a.docx", "poškodovana. Odpri jo v Wordu"), ("geslo.docx", "zaščitena z geslom"), ("staro.pptx", "stari obliki. .*kot .pptx")):
+        with pytest.raises(NapakaDatoteke, match=sporocilo):
+            odpri(tmp_path / ime)
     with pytest.raises(NapakaDatoteke, match="shrani kot .docx"):
         odpri(tmp_path / "a.doc")
+
+
+def test_poskodovan_del_se_pokaze_pred_prevodom(tmp_path):
+    """Napaka v katerem koli delu datoteke se mora pokazati takoj, ne šele ob shranjevanju že narejenega (in plačanega) prevoda."""
+    pot = tmp_path / "a.docx"
+    d = docx.Document()
+    d.add_paragraph("Anxiety and depression often occur together.")
+    d.save(pot)
+    with zipfile.ZipFile(pot) as z:
+        mesto = z.getinfo("word/theme/theme1.xml").header_offset + 30 + len("word/theme/theme1.xml") + 40
+    podatki = bytearray(pot.read_bytes())
+    podatki[mesto] ^= 0xFF
+    pot.write_bytes(podatki)
+    with pytest.raises(NapakaDatoteke, match="poškodovana"):
+        odpri(pot)
