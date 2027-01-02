@@ -21,6 +21,7 @@ from .gradniki import (
 )
 from .okno_moznosti import DrugeMoznosti
 from .pregled_word import izvozi, uvozi
+from .preverjanje import OPOMBA_IZRAZ
 from .prevod import druge_moznosti, preveri_pomen, prevedi_znova
 from .segment import ZNAK, brez_oznak, razcleni, za_branje
 from .shramba import izrazi_v_besedilu
@@ -155,9 +156,8 @@ class Model(QAbstractListModel):
         if vloga == Qt.ToolTipRole and v.opozorila:
             return "\n".join(dict.fromkeys(v.opozorila))
 
-    def osvezi(self, vrstice):
-        for v in vrstice:
-            self.dataChanged.emit(self.index(v), self.index(v))
+    def osvezi(self):
+        self.dataChanged.emit(self.index(0), self.index(self.rowCount() - 1))
 
 
 class Predogled(QStyledItemDelegate):
@@ -522,9 +522,9 @@ class PregledOkno(QMainWindow):
         if novo == self._prikazano or not brez_oznak(novo).strip():
             return
         self._prikazano = novo
-        self._zapomni(self.delo.enake(self.vrstica))
+        self._zapomni()
         spremenjene = self.delo.popravi(self.vrstica, novo, self.spomin)
-        self.model.osvezi(spremenjene)
+        self.model.osvezi()
         self._povej("Popravek je shranjen tudi drugje, kjer je enako besedilo." if len(spremenjene) > 1 else "Popravek je shranjen.")
         self.spremenjeno.emit(self.delo)
 
@@ -542,8 +542,9 @@ class PregledOkno(QMainWindow):
         self._povej("")
         self._shrani_odstavek()
         if self.delo.vrstice[self.vrstica].opozorila:
-            self._zapomni(self.delo.enake(self.vrstica))
-            self.model.osvezi(self.delo.potrdi([self.vrstica], self.spomin))
+            self._zapomni()
+            self.delo.potrdi([self.vrstica], self.spomin)
+            self.model.osvezi()
             self._prikazi(self.vrstica)
             self._povej("Označeno kot pregledano.")
             self.spremenjeno.emit(self.delo)
@@ -568,27 +569,28 @@ class PregledOkno(QMainWindow):
         self._shrani_odstavek()
         if not (indeksi := self._nepotrjeni()):
             return
-        self._zapomni(self.delo.enake(*indeksi))
+        self._zapomni()
         potrjeni = self.delo.potrdi(indeksi, self.spomin)
-        self.model.osvezi(potrjeni)
+        self.model.osvezi()
         self._povej(f"Potrjenih odstavkov: {len(potrjeni)}.")
         self.iskanje.clear()                    # če so bili potrjeni samo najdeni, pokaže ostale
         self._filtriraj()
         self._prikazi(self.vrstica)
         self.spremenjeno.emit(self.delo)
 
-    def _zapomni(self, indeksi):
+    def _zapomni(self):
         """Stanje odstavkov pred spremembo, da jo lahko razveljaviš. Velja do naslednje spremembe."""
-        self._prej = indeksi and ({j: replace(self.delo.vrstice[j]) for j in indeksi}, self.delo.neshranjeno, self.vrstica)
+        self._prej = ([replace(v) for v in self.delo.vrstice], self.delo.neshranjeno, self.vrstica)
 
     def _razveljavi(self):
         if not self._prej or self.opravilo:
             return
-        vrstice, neshranjeno, kje = self._prej
+        prej, neshranjeno, kje = self._prej
+        vrstice = {j: v for j, v in enumerate(prej) if v != self.delo.vrstice[j]}
         self._prej = None
         self.vrstica = -1                       # prikazanega besedila ne shrani kot popravek
         self.delo.obnovi(vrstice, neshranjeno, self.spomin)
-        self.model.osvezi(vrstice)
+        self.model.osvezi()
         self.filter.nastavi(self.katere.currentData(), self.iskanje.text().strip())
         if (i := self.filter.mapFromSource(self.model.index(kje))).isValid():
             self.seznam.setCurrentIndex(i)
@@ -669,12 +671,12 @@ class PregledOkno(QMainWindow):
     def _neuspeh(self, napaka):
         self._koncaj()
         self._zapri_po_vpisu = False
-        self._zapomni(None)
+        self._prej = None
         self._povej(napaka, napaka != "Prekinjeno.")
         self._osvezi()
 
     def _prevedi(self, indeksi, zelja, besedilo):
-        self._zapomni(sorted({j for i in indeksi for j in self.delo.enake(i)}))
+        self._zapomni()
         self._s_claudom(lambda motor, preklic: prevedi_znova(self.delo, indeksi, motor, self.spomin, zelja, preklic), self._prevedeno, besedilo)
 
     def _s_claudom(self, delo, po_uspehu, besedilo):
@@ -690,12 +692,12 @@ class PregledOkno(QMainWindow):
 
     def _preveri_pomen(self):
         self._shrani_odstavek()
-        self._zapomni(None)
+        self._prej = None
         self._s_claudom(lambda motor, preklic: preveri_pomen(self.delo, motor, self.spomin, preklic), self._preverjeno,
                         "Claude primerja prevod z izvirnikom …")
 
     def _preverjeno(self, oznacene):
-        self.model.osvezi(range(len(self.delo.vrstice)))
+        self.model.osvezi()
         self.katere.setCurrentIndex(1 if oznacene else self.katere.currentIndex())
         self._filtriraj()
         self._prikazi(self.vrstica)
@@ -703,10 +705,10 @@ class PregledOkno(QMainWindow):
                     "Pregled je končan, pomenskih napak ni našel. Tudi ta pregled lahko kaj spregleda.")
 
     def _prevedeno(self, spremenjene):
-        self.model.osvezi(spremenjene)
+        self.model.osvezi()
         self._prikazi(self.vrstica)
         if not spremenjene:
-            self._zapomni(None)
+            self._prej = None
         self._povej("Odstavka ni bilo mogoče prevesti drugače." if not spremenjene else "Odstavek je preveden na novo." if len(spremenjene) == 1 else
                     f"Na novo prevedenih odstavkov: {len(spremenjene)}.", not spremenjene)
 
@@ -753,7 +755,11 @@ class PregledOkno(QMainWindow):
     def _izraz(self):
         self._shrani_odstavek()
         izbrano = self.izvirnik.textCursor().selectedText().strip()
-        self._nov_izraz(izbrano if len(izbrano) < 60 else "", self.prevod.textCursor().selectedText().strip()[:60])
+        prevod = self.prevod.textCursor().selectedText().strip()[:60]
+        opomba = next(filter(None, map(OPOMBA_IZRAZ.fullmatch, self.delo.vrstice[self.vrstica].opozorila)), None)
+        if opomba and not izbrano and not prevod:       # predlaga izraz iz opombe
+            return self._nov_izraz(opomba[1], opomba[2])
+        self._nov_izraz(izbrano if len(izbrano) < 60 else "", prevod)
 
     def _nov_izraz(self, en, sl):
         d = NovIzraz(self, en, sl, self.z_izrazom)
@@ -774,7 +780,7 @@ class PregledOkno(QMainWindow):
 
     def _vpisi(self):
         self._shrani_odstavek()
-        self._zapomni(None)
+        self._prej = None
         self._zazeni(lambda _: self.delo.zapisi(self.spomin), self._vpisano, "Vpisujem popravke v dokument …")
 
     _zapri_po_vpisu = False
@@ -818,7 +824,7 @@ class PregledOkno(QMainWindow):
             with ZAKLEP:
                 dvojni_pdf(self.delo.pot, self.delo.datoteke[0], cilj)
             return cilj
-        self._zapomni(None)
+        self._prej = None
         self._zazeni(delo, self._shranjeno, "Sestavljam PDF z obema jezikoma …")
 
     def _v_word(self):
@@ -834,14 +840,14 @@ class PregledOkno(QMainWindow):
         self._shrani_odstavek()
         pot, _ = QFileDialog.getOpenFileName(self, "Uvozi popravke iz Worda", str(self.delo.datoteke[0].parent), "Word (*.docx)")
         if pot:
-            self._prej_vse = {j: replace(v) for j, v in enumerate(self.delo.vrstice)}, self.delo.neshranjeno, self.vrstica
+            self._zapomni()
             self._zazeni(lambda _: uvozi(self.delo, Path(pot), self.spomin), self._uvozeno, "Berem popravke iz Worda …")
 
     def _uvozeno(self, uvoz):
         spremenjene = sorted({*uvoz.spremenjene, *uvoz.pripombe})
-        vse, neshranjeno, kje = self._prej_vse
-        self._prej = ({j: vse[j] for j in spremenjene}, neshranjeno, kje) if spremenjene else None
-        self.model.osvezi(spremenjene)
+        if not spremenjene:
+            self._prej = None
+        self.model.osvezi()
         self._prikazi(self.vrstica)
         if uvoz.pripombe:
             self.katere.setCurrentIndex(1)

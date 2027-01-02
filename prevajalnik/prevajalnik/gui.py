@@ -27,6 +27,7 @@ from .odlozisce import NA_VOLJO, DvojnoKopiranje, v_ospredje
 from .okno_iskanje import IskanjeOkno
 from .okno_moznosti import DrugeMoznosti
 from .okno_pregled import NovIzraz, PregledOkno
+from .preverjanje import zdruzi_opombe
 from .prevod import Moznosti, druge_moznosti, kljuc_porabe, oceni, prevedi_besedilo
 from .shramba import Nastavitve, Slovarcek, Spomin, izrazi_v_besedilu, mapa_podatkov, preberi_kljuc, shrani_kljuc
 from .sistem import EnaKopija, budno
@@ -660,6 +661,9 @@ class Okno(QMainWindow):
             return okno.activateWindow()
         if not (delo := Delo.nalozi(self.spomin, k.id_dela)):
             return QMessageBox.warning(self, IME, "Podatkov za pregled ni več. Odpri prevedeno datoteko ali jo prevedi znova.")
+        if zdruzi_opombe(delo.vrstice):         # prevod iz starejše različice
+            delo.shrani(self.spomin)
+            self._delo_spremenjeno(delo)
         okno = PregledOkno(delo, self.motor, self.spomin)
         okno.setWindowIcon(self.windowIcon())
         okno.spremenjeno.connect(self._delo_spremenjeno)

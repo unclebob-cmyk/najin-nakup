@@ -1,5 +1,5 @@
 en;sl;vir;tudi
-participant;udeleženec;https://dk.um.si/IzpisGradiva.php?id=55440;sodelujoči/preizkušanec
+participant;udeleženec;https://dk.um.si/IzpisGradiva.php?id=55440;sodelujoči/preizkušanec/anketiranec/preiskovanec
 convenience sample;priložnostni vzorec;https://dk.um.si/IzpisGradiva.php?id=73542;
 random assignment;naključna razporeditev;;
 control group;kontrolna skupina;https://dk.um.si/IzpisGradiva.php?id=90224;
@@ -9,7 +9,7 @@ independent variable;neodvisna spremenljivka;https://dk.um.si/IzpisGradiva.php?i
 dependent variable;odvisna spremenljivka;https://dk.um.si/IzpisGradiva.php?id=71418;
 latent variable;latentna spremenljivka;https://dk.um.si/IzpisGradiva.php?id=94775;
 covariate;sospremenljivka;https://dk.um.si/IzpisGradiva.php?id=86682;kovariata
-effect size;velikost učinka;https://dk.um.si/IzpisGradiva.php?id=48227;
+effect size;velikost učinka;https://dk.um.si/IzpisGradiva.php?id=48227;moč učinka
 confidence interval;interval zaupanja;https://dk.um.si/IzpisGradiva.php?id=72870;
 statistical significance;statistična pomembnost;https://dk.um.si/IzpisGradiva.php?id=81629;statistična značilnost
 statistically significant;statistično pomemben;https://dk.um.si/IzpisGradiva.php?id=92513;statistično značilen
@@ -25,14 +25,14 @@ hierarchical regression;hierarhična regresija;https://dk.um.si/IzpisGradiva.php
 structural equation modeling;modeliranje strukturnih enačb;https://dk.um.si/IzpisGradiva.php?id=90775;
 path analysis;analiza poti;https://dk.um.si/IzpisGradiva.php?id=96775;
 confirmatory factor analysis;konfirmatorna faktorska analiza;https://dk.um.si/IzpisGradiva.php?id=78946;
-exploratory factor analysis;eksploratorna faktorska analiza;https://dk.um.si/IzpisGradiva.php?id=96348;
+exploratory factor analysis;eksploratorna faktorska analiza;https://dk.um.si/IzpisGradiva.php?id=96348;raziskovalna faktorska analiza
 factor loading;faktorska nasičenost;;
 factor structure;faktorska struktura;https://dk.um.si/IzpisGradiva.php?id=99605;
 model fit;prileganje modela;https://dk.um.si/IzpisGradiva.php?id=97434;
 measurement invariance;merska invariantnost;https://repozitorij.uni-lj.si/IzpisGradiva.php?id=154241;
 reliability;zanesljivost;https://dk.um.si/IzpisGradiva.php?id=92683;
 validity;veljavnost;https://dk.um.si/IzpisGradiva.php?id=99605;
-internal consistency;notranja skladnost;https://dk.um.si/IzpisGradiva.php?id=99605;
+internal consistency;notranja skladnost;https://dk.um.si/IzpisGradiva.php?id=99605;notranja konsistentnost/notranja zanesljivost
 test-retest reliability;retestna zanesljivost;https://dk.um.si/IzpisGradiva.php?id=78946;
 inter-rater reliability;skladnost med ocenjevalci;;
 construct validity;konstruktna veljavnost;https://dk.um.si/IzpisGradiva.php?id=93082;
@@ -46,24 +46,24 @@ internal validity;notranja veljavnost;;
 external validity;zunanja veljavnost;;
 ecological validity;ekološka veljavnost;;
 psychometric properties;psihometrične značilnosti;https://dk.um.si/IzpisGradiva.php?id=97434;psihometrične lastnosti
-questionnaire;vprašalnik;https://dk.um.si/IzpisGradiva.php?id=93943;
-inventory;vprašalnik;https://dk.um.si/IzpisGradiva.php?id=78031;
-subscale;podlestvica;https://dk.um.si/IzpisGradiva.php?id=93473;
+questionnaire;vprašalnik;https://dk.um.si/IzpisGradiva.php?id=93943;anketa
+inventory;vprašalnik;https://dk.um.si/IzpisGradiva.php?id=78031;inventar
+subscale;podlestvica;https://dk.um.si/IzpisGradiva.php?id=93473;poddimenzija
 Likert scale;Likertova lestvica;https://dk.um.si/IzpisGradiva.php?id=79357;Likertova skala
-self-report;samoporočanje;https://dk.um.si/IzpisGradiva.php?id=98475;
+self-report;samoporočanje;https://dk.um.si/IzpisGradiva.php?id=98475;samoocena
 self-report questionnaire;samoocenjevalni vprašalnik;https://dk.um.si/IzpisGradiva.php?id=99022;
 cutoff score;mejna vrednost;;
 floor effect;učinek tal;;
 ceiling effect;učinek stropa;;
 social desirability;socialna zaželenost;https://dk.um.si/IzpisGradiva.php?id=55646;
 missing data;manjkajoči podatki;https://dk.um.si/IzpisGradiva.php?id=53795;
-outlier;osamelec;https://dk.um.si/IzpisGradiva.php?id=83632;
-mediation;mediacija;https://dk.um.si/IzpisGradiva.php?id=95917;
-mediator;mediator;https://dk.um.si/IzpisGradiva.php?id=97455;
-moderation;moderacija;https://dk.um.si/IzpisGradiva.php?id=95917;
+outlier;osamelec;https://dk.um.si/IzpisGradiva.php?id=83632;odstopajoča vrednost/izstopajoča vrednost
+mediation;mediacija;https://dk.um.si/IzpisGradiva.php?id=95917;mediator/posredovanje
+mediator;mediator;https://dk.um.si/IzpisGradiva.php?id=97455;posrednik
+moderation;moderacija;https://dk.um.si/IzpisGradiva.php?id=95917;moderator
 moderator;moderator;https://dk.um.si/IzpisGradiva.php?id=97881;
-indirect effect;posredni učinek;https://dk.um.si/IzpisGradiva.php?id=22436;
-direct effect;neposredni učinek;https://dk.um.si/IzpisGradiva.php?id=22436;
+indirect effect;posredni učinek;https://dk.um.si/IzpisGradiva.php?id=22436;posredni vpliv
+direct effect;neposredni učinek;https://dk.um.si/IzpisGradiva.php?id=22436;neposredni vpliv/direktni učinek
 main effect;glavni učinek;https://dk.um.si/IzpisGradiva.php?id=83780;
 interaction effect;interakcijski učinek;https://dk.um.si/IzpisGradiva.php?id=99126;
 meta-analysis;metaanaliza;https://dk.um.si/IzpisGradiva.php?id=87376;meta-analiza
@@ -79,7 +79,7 @@ focus group;fokusna skupina;https://dk.um.si/IzpisGradiva.php?id=83314;
 informed consent;informirano soglasje;https://dk.um.si/IzpisGradiva.php?id=76089;informirana privolitev
 publication bias;pristranskost objavljanja;;
 intraclass correlation coefficient;intraklasni korelacijski koeficient;;
-personality trait;osebnostna lastnost;https://dk.um.si/IzpisGradiva.php?id=80757;
+personality trait;osebnostna lastnost;https://dk.um.si/IzpisGradiva.php?id=80757;osebnostna poteza/osebnostna značilnost
 personality disorder;osebnostna motnja;https://dk.um.si/IzpisGradiva.php?id=75633;
 Big Five;velikih pet;https://dk.um.si/IzpisGradiva.php?id=79487;
 extraversion;ekstravertnost;https://dk.um.si/IzpisGradiva.php?id=78390;
@@ -87,20 +87,20 @@ extroversion;ekstravertnost;https://dk.um.si/IzpisGradiva.php?id=83291;
 agreeableness;sprejemljivost;https://dk.um.si/IzpisGradiva.php?id=77178;
 conscientiousness;vestnost;https://dk.um.si/IzpisGradiva.php?id=15408;
 neuroticism;nevroticizem;https://dk.um.si/IzpisGradiva.php?id=69490;
-emotional stability;čustvena stabilnost;https://dk.um.si/IzpisGradiva.php?id=94314;
+emotional stability;čustvena stabilnost;https://dk.um.si/IzpisGradiva.php?id=94314;emocionalna stabilnost
 openness to experience;odprtost za izkušnje;https://dk.um.si/IzpisGradiva.php?id=84987;
 self-esteem;samospoštovanje;https://dk.um.si/IzpisGradiva.php?id=91386;
 self-efficacy;samoučinkovitost;https://dk.um.si/IzpisGradiva.php?id=100751;
 self-concept;samopodoba;https://dk.um.si/IzpisGradiva.php?id=71217;
 self-regulation;samoregulacija;https://dk.um.si/IzpisGradiva.php?id=81953;
-self-control;samokontrola;https://dk.um.si/IzpisGradiva.php?id=84238;
+self-control;samokontrola;https://dk.um.si/IzpisGradiva.php?id=84238;samonadzor/samoobvladovanje
 self-compassion;sočutje do sebe;https://dk.um.si/IzpisGradiva.php?id=72299;
 self-criticism;samokritičnost;https://dk.um.si/IzpisGradiva.php?id=90533;
 self-determination theory;teorija samodeterminacije;https://dk.um.si/IzpisGradiva.php?id=55389;teorija samoodločanja
 self-actualization;samoaktualizacija;https://dk.um.si/IzpisGradiva.php?id=80971;samouresničitev
 locus of control;lokus kontrole;https://dk.um.si/IzpisGradiva.php?id=73346;mesto nadzora
 intelligence;inteligentnost;https://dk.um.si/IzpisGradiva.php?id=97206;
-emotional intelligence;čustvena inteligentnost;https://dk.um.si/IzpisGradiva.php?id=100957;
+emotional intelligence;čustvena inteligentnost;https://dk.um.si/IzpisGradiva.php?id=100957;emocionalna inteligentnost
 fluid intelligence;fluidna inteligentnost;https://dk.um.si/IzpisGradiva.php?id=44209;
 crystallized intelligence;kristalizirana inteligentnost;https://dk.um.si/IzpisGradiva.php?id=57256;
 intelligence quotient;inteligenčni kvocient;https://dk.um.si/IzpisGradiva.php?id=37168;inteligenčni količnik
@@ -111,41 +111,41 @@ narcissism;narcisizem;https://dk.um.si/IzpisGradiva.php?id=81551;
 psychopathy;psihopatija;https://dk.um.si/IzpisGradiva.php?id=95917;
 Dark Triad;temna triada;https://dk.um.si/IzpisGradiva.php?id=95917;
 impulsivity;impulzivnost;https://dk.um.si/IzpisGradiva.php?id=79487;
-intrinsic motivation;notranja motivacija;https://dk.um.si/IzpisGradiva.php?id=97701;
-extrinsic motivation;zunanja motivacija;https://dk.um.si/IzpisGradiva.php?id=86859;
+intrinsic motivation;notranja motivacija;https://dk.um.si/IzpisGradiva.php?id=97701;intrinzična motivacija
+extrinsic motivation;zunanja motivacija;https://dk.um.si/IzpisGradiva.php?id=86859;ekstrinzična motivacija
 achievement motivation;storilnostna motivacija;https://dk.um.si/IzpisGradiva.php?id=44041;
 emotion;čustvo;https://dk.um.si/IzpisGradiva.php?id=75508;emocija
-emotion regulation;uravnavanje čustev;https://dk.um.si/IzpisGradiva.php?id=100168;
-emotional regulation;uravnavanje čustev;https://dk.um.si/IzpisGradiva.php?id=98678;
+emotion regulation;uravnavanje čustev;https://dk.um.si/IzpisGradiva.php?id=100168;regulacija čustev/emocionalna regulacija
+emotional regulation;uravnavanje čustev;https://dk.um.si/IzpisGradiva.php?id=98678;regulacija čustev/emocionalna regulacija
 emotion dysregulation;čustvena disregulacija;https://repozitorij.uni-lj.si/IzpisGradiva.php?id=166895;
 cognitive reappraisal;kognitivno prevrednotenje;https://dk.um.si/IzpisGradiva.php?id=88515;
 expressive suppression;zatiranje izražanja čustev;https://dk.um.si/IzpisGradiva.php?id=89040;
 rumination;ruminacija;https://dk.um.si/IzpisGradiva.php?id=98042;
-positive affect;pozitivni afekt;https://dk.um.si/IzpisGradiva.php?id=89040;
-negative affect;negativni afekt;https://dk.um.si/IzpisGradiva.php?id=98071;
+positive affect;pozitivni afekt;https://dk.um.si/IzpisGradiva.php?id=89040;pozitivno čustvo
+negative affect;negativni afekt;https://dk.um.si/IzpisGradiva.php?id=98071;negativno čustvo
 mood;razpoloženje;https://dk.um.si/IzpisGradiva.php?id=75764;
-well-being;blagostanje;https://dk.um.si/IzpisGradiva.php?id=87202;dobro počutje
-subjective well-being;subjektivno blagostanje;https://dk.um.si/IzpisGradiva.php?id=97455;
-psychological well-being;psihično blagostanje;https://dk.um.si/IzpisGradiva.php?id=72299;psihološko blagostanje
+well-being;blagostanje;https://dk.um.si/IzpisGradiva.php?id=87202;počutje/dobrobit
+subjective well-being;subjektivno blagostanje;https://dk.um.si/IzpisGradiva.php?id=97455;subjektivno počutje/subjektivna dobrobit
+psychological well-being;psihično blagostanje;https://dk.um.si/IzpisGradiva.php?id=72299;psihološko blagostanje/psihološko dobro počutje/psihološka dobrobit
 life satisfaction;zadovoljstvo z življenjem;https://dk.um.si/IzpisGradiva.php?id=93216;
 meaning in life;smisel življenja;https://dk.um.si/IzpisGradiva.php?id=101107;
-mental health;duševno zdravje;https://dk.um.si/IzpisGradiva.php?id=100685;
-mental disorder;duševna motnja;https://dk.um.si/IzpisGradiva.php?id=88579;
-mental illness;duševna bolezen;https://dk.um.si/IzpisGradiva.php?id=93769;
+mental health;duševno zdravje;https://dk.um.si/IzpisGradiva.php?id=100685;psihično zdravje
+mental disorder;duševna motnja;https://dk.um.si/IzpisGradiva.php?id=88579;psihična motnja
+mental illness;duševna bolezen;https://dk.um.si/IzpisGradiva.php?id=93769;psihična bolezen/duševna motnja
 mindfulness;čuječnost;https://dk.um.si/IzpisGradiva.php?id=97881;
 flow experience;doživljanje zanosa;https://dk.um.si/IzpisGradiva.php?id=54732;
-resilience;psihološka odpornost;https://dk.um.si/IzpisGradiva.php?id=101107;psihološka prožnost/rezilientnost
-coping;spoprijemanje;https://dk.um.si/IzpisGradiva.php?id=76089;
+resilience;psihološka odpornost;https://dk.um.si/IzpisGradiva.php?id=101107;rezilientnost/odpornost/prožnost
+coping;spoprijemanje;https://dk.um.si/IzpisGradiva.php?id=76089;soočanje/obvladovanje/spopadanje/premagovanje
 coping strategy;strategija spoprijemanja;https://dk.um.si/IzpisGradiva.php?id=101093;strategija soočanja/strategija obvladovanja
 stressor;stresor;https://dk.um.si/IzpisGradiva.php?id=93060;stresni dejavnik
-perceived stress;zaznani stres;https://dk.um.si/IzpisGradiva.php?id=84116;
+perceived stress;zaznani stres;https://dk.um.si/IzpisGradiva.php?id=84116;doživljanje stresa
 social support;socialna opora;https://dk.um.si/IzpisGradiva.php?id=90956;socialna podpora
 burnout;izgorelost;https://dk.um.si/IzpisGradiva.php?id=86209;izgorevanje
 emotional exhaustion;čustvena izčrpanost;https://dk.um.si/IzpisGradiva.php?id=80009;
 depersonalization;depersonalizacija;https://dk.um.si/IzpisGradiva.php?id=80009;
 loneliness;osamljenost;https://dk.um.si/IzpisGradiva.php?id=89046;
 gratitude;hvaležnost;https://dk.um.si/IzpisGradiva.php?id=85920;
-empathy;empatija;https://dk.um.si/IzpisGradiva.php?id=100804;
+empathy;empatija;https://dk.um.si/IzpisGradiva.php?id=100804;vživljanje
 guilt;krivda;https://dk.um.si/IzpisGradiva.php?id=99022;
 shame;sram;https://dk.um.si/IzpisGradiva.php?id=90523;
 disgust;gnus;https://dk.um.si/IzpisGradiva.php?id=98301;
@@ -157,7 +157,7 @@ generalized anxiety disorder;generalizirana anksiozna motnja;MKB-10-AM (F41.1), 
 social anxiety;socialna anksioznost;https://dk.um.si/IzpisGradiva.php?id=44693;
 social anxiety disorder;socialna anksiozna motnja;;socialna fobija
 state anxiety;anksioznost kot stanje;https://dk.um.si/IzpisGradiva.php?id=81828;
-trait anxiety;anksioznost kot lastnost;https://dk.um.si/IzpisGradiva.php?id=81828;
+trait anxiety;anksioznost kot lastnost;https://dk.um.si/IzpisGradiva.php?id=81828;anksioznost kot poteza
 test anxiety;testna anksioznost;https://dk.um.si/IzpisGradiva.php?id=100966;
 separation anxiety;separacijska anksioznost;https://dk.um.si/IzpisGradiva.php?id=17578;ločitvena tesnoba
 panic disorder;panična motnja;MKB-10-AM (F41.0), https://nijz.si/wp-content/uploads/2022/12/MKB-10-AM_v11_slo.pdf;
@@ -188,8 +188,8 @@ attention-deficit/hyperactivity disorder;motnja pozornosti in hiperaktivnosti;ht
 autism spectrum disorder;motnja avtističnega spektra;https://dk.um.si/IzpisGradiva.php?id=87184;
 conduct disorder;motnja vedenja;MKB-10-AM (F91), https://nijz.si/wp-content/uploads/2022/12/MKB-10-AM_v11_slo.pdf;vedenjska motnja
 oppositional defiant disorder;opozicionalno-kljubovalna motnja;https://dk.um.si/IzpisGradiva.php?id=56811;opozicionalno kljubovalno vedenje
-intellectual disability;motnja v duševnem razvoju;https://dk.um.si/IzpisGradiva.php?id=98519;
-learning difficulties;učne težave;https://dk.um.si/IzpisGradiva.php?id=66538;
+intellectual disability;motnja v duševnem razvoju;https://dk.um.si/IzpisGradiva.php?id=98519;intelektualna oviranost
+learning difficulties;učne težave;https://dk.um.si/IzpisGradiva.php?id=66538;težave pri učenju
 dyslexia;disleksija;https://dk.um.si/IzpisGradiva.php?id=76514;
 substance abuse;zloraba psihoaktivnih snovi;https://dk.um.si/IzpisGradiva.php?id=96420;zloraba substanc
 substance use disorder;motnja zaradi uporabe psihoaktivnih snovi;;
@@ -204,7 +204,7 @@ suicide attempt;poskus samomora;https://dk.um.si/IzpisGradiva.php?id=81335;
 self-harm;samopoškodovanje;https://dk.um.si/IzpisGradiva.php?id=92908;
 non-suicidal self-injury;samopoškodovalno vedenje brez samomorilnega namena;https://dk.um.si/IzpisGradiva.php?id=76305;nesamomorilno samopoškodovalno vedenje
 comorbidity;komorbidnost;https://dk.um.si/IzpisGradiva.php?id=95405;
-risk factor;dejavnik tveganja;https://dk.um.si/IzpisGradiva.php?id=94168;
+risk factor;dejavnik tveganja;https://dk.um.si/IzpisGradiva.php?id=94168;rizični dejavnik
 protective factor;varovalni dejavnik;https://dk.um.si/IzpisGradiva.php?id=72482;zaščitni dejavnik
 trauma;travma;https://dk.um.si/IzpisGradiva.php?id=76089;
 adverse childhood experiences;obremenjujoče izkušnje v otroštvu;;
@@ -235,26 +235,26 @@ behavioral activation;vedenjska aktivacija;;
 cognitive restructuring;kognitivno prestrukturiranje;;
 automatic thoughts;avtomatske misli;;
 attachment;navezanost;https://dk.um.si/IzpisGradiva.php?id=100957;
-attachment style;stil navezanosti;https://dk.um.si/IzpisGradiva.php?id=89060;
+attachment style;stil navezanosti;https://dk.um.si/IzpisGradiva.php?id=89060;slog navezanosti
 secure attachment;varna navezanost;https://dk.um.si/IzpisGradiva.php?id=87173;
 insecure attachment;ne-varna navezanost;https://dk.um.si/IzpisGradiva.php?id=46895;nevarna navezanost
 avoidant attachment;izogibajoča navezanost;https://dk.um.si/IzpisGradiva.php?id=89060;
 anxious attachment;anksiozna navezanost;https://dk.um.si/IzpisGradiva.php?id=89060;
 disorganized attachment;dezorganizirana navezanost;https://dk.um.si/IzpisGradiva.php?id=65602;
-parenting;starševstvo;https://dk.um.si/IzpisGradiva.php?id=92371;
-parenting style;vzgojni stil;https://dk.um.si/IzpisGradiva.php?id=88798;
+parenting;starševstvo;https://dk.um.si/IzpisGradiva.php?id=92371;vzgoja
+parenting style;vzgojni stil;https://dk.um.si/IzpisGradiva.php?id=88798;starševski slog/starševski stil
 infant;dojenček;https://dk.um.si/IzpisGradiva.php?id=89814;
 toddler;malček;https://dk.um.si/IzpisGradiva.php?id=79674;
-early childhood;zgodnje otroštvo;https://dk.um.si/IzpisGradiva.php?id=98871;
-adolescent;mladostnik;https://dk.um.si/IzpisGradiva.php?id=99209;adolescent
+early childhood;zgodnje otroštvo;https://dk.um.si/IzpisGradiva.php?id=98871;predšolsko obdobje
+adolescent;mladostnik;https://dk.um.si/IzpisGradiva.php?id=99209;adolescent/mladi
 adolescence;mladostništvo;https://dk.um.si/IzpisGradiva.php?id=94636;adolescenca
 emerging adulthood;prehod v odraslost;https://dk.um.si/IzpisGradiva.php?id=75633;
 older adults;starejši odrasli;https://dk.um.si/IzpisGradiva.php?id=74896;starejši/starostnik
 theory of mind;teorija uma;https://dk.um.si/IzpisGradiva.php?id=87162;
-peer;vrstnik;https://dk.um.si/IzpisGradiva.php?id=55265;
-bullying;medvrstniško nasilje;https://dk.um.si/IzpisGradiva.php?id=71212;
-cyberbullying;spletno nasilje;https://dk.um.si/IzpisGradiva.php?id=95917;
-academic achievement;učna uspešnost;https://dk.um.si/IzpisGradiva.php?id=100966;učni uspeh/učni dosežek/akademska uspešnost/študijska uspešnost
+peer;vrstnik;https://dk.um.si/IzpisGradiva.php?id=55265;sovrstnik/medvrstniški
+bullying;medvrstniško nasilje;https://dk.um.si/IzpisGradiva.php?id=71212;vrstniško nasilje/ustrahovanje/trpinčenje
+cyberbullying;spletno nasilje;https://dk.um.si/IzpisGradiva.php?id=95917;spletno ustrahovanje
+academic achievement;učna uspešnost;https://dk.um.si/IzpisGradiva.php?id=100966;učni uspeh/učni dosežek/akademska uspešnost/študijska uspešnost/šolski uspeh/akademski dosežek
 procrastination;odlašanje;https://dk.um.si/IzpisGradiva.php?id=79177;prokrastinacija
 self-regulated learning;samoregulacijsko učenje;https://dk.um.si/IzpisGradiva.php?id=54496;samoregulacija učenja/samouravnavanje učenja
 reading comprehension;bralno razumevanje;https://dk.um.si/IzpisGradiva.php?id=72881;razumevanje prebranega
@@ -276,10 +276,10 @@ cognitive flexibility;kognitivna prožnost;;spoznavna prožnost/kognitivna fleks
 inhibitory control;inhibitorna kontrola;;
 task switching;preklapljanje med nalogami;;
 reaction time;reakcijski čas;https://dk.um.si/IzpisGradiva.php?id=81644;
-decision-making;odločanje;https://dk.um.si/IzpisGradiva.php?id=69329;sprejemanje odločitev
-problem-solving;reševanje problemov;https://dk.um.si/IzpisGradiva.php?id=32166;
-stimulus;dražljaj;https://dk.um.si/IzpisGradiva.php?id=95522;
-stimuli;dražljaji;https://dk.um.si/IzpisGradiva.php?id=100001;
+decision-making;odločanje;https://dk.um.si/IzpisGradiva.php?id=69329;sprejemanje odločitev/odločitev
+problem-solving;reševanje problemov;https://dk.um.si/IzpisGradiva.php?id=32166;reševanje težav
+stimulus;dražljaj;https://dk.um.si/IzpisGradiva.php?id=95522;stimulus
+stimuli;dražljaji;https://dk.um.si/IzpisGradiva.php?id=100001;stimulusi
 classical conditioning;klasično pogojevanje;https://dk.um.si/IzpisGradiva.php?id=95522;
 operant conditioning;operantno pogojevanje;;
 prefrontal cortex;prefrontalni korteks;;
@@ -296,15 +296,15 @@ social identity;socialna identiteta;https://dk.um.si/IzpisGradiva.php?id=99266;d
 social comparison;socialna primerjava;https://dk.um.si/IzpisGradiva.php?id=83235;socialno primerjanje
 aggression;agresivnost;https://dk.um.si/IzpisGradiva.php?id=73631;agresija
 prosocial behavior;prosocialno vedenje;https://dk.um.si/IzpisGradiva.php?id=81953;prosocialno obnašanje
-attribution;atribucija;https://dk.um.si/IzpisGradiva.php?id=89875;
+attribution;atribucija;https://dk.um.si/IzpisGradiva.php?id=89875;pripisovanje
 cognitive dissonance;kognitivna disonanca;https://dk.um.si/IzpisGradiva.php?id=64592;
-interpersonal relationship;medosebni odnos;https://dk.um.si/IzpisGradiva.php?id=70984;medsebojni odnos
+interpersonal relationship;medosebni odnos;https://dk.um.si/IzpisGradiva.php?id=70984;medsebojni odnos/medčloveški odnos
 romantic relationship;partnerski odnos;https://dk.um.si/IzpisGradiva.php?id=64563;romantični odnos/romantična zveza
 gender identity;spolna identiteta;https://dk.um.si/IzpisGradiva.php?id=91406;
-gender differences;razlike med spoloma;https://dk.um.si/IzpisGradiva.php?id=100453;
+gender differences;razlike med spoloma;https://dk.um.si/IzpisGradiva.php?id=100453;razlike po spolu
 sexual orientation;spolna usmerjenost;https://dk.um.si/IzpisGradiva.php?id=79669;
 job satisfaction;zadovoljstvo z delom;https://dk.um.si/IzpisGradiva.php?id=96708;zadovoljstvo pri delu/delovno zadovoljstvo/zadovoljstvo na delovnem mestu
-work engagement;delovna zavzetost;https://dk.um.si/IzpisGradiva.php?id=96609;
+work engagement;delovna zavzetost;https://dk.um.si/IzpisGradiva.php?id=96609;delovna angažiranost/zavzetost pri delu
 job demands;delovne zahteve;https://dk.um.si/IzpisGradiva.php?id=86209;
 job resources;delovni viri;https://dk.um.si/IzpisGradiva.php?id=95146;
 emotional labor;čustveno delo;https://dk.um.si/IzpisGradiva.php?id=101093;
@@ -312,7 +312,7 @@ organizational commitment;organizacijska pripadnost;https://dk.um.si/IzpisGradiv
 organizational culture;organizacijska kultura;https://dk.um.si/IzpisGradiva.php?id=91808;
 organizational climate;organizacijska klima;https://dk.um.si/IzpisGradiva.php?id=100203;organizacijsko vzdušje
 transformational leadership;transformacijsko vodenje;https://dk.um.si/IzpisGradiva.php?id=93082;
-job performance;delovna uspešnost;https://dk.um.si/IzpisGradiva.php?id=94231;
+job performance;delovna uspešnost;https://dk.um.si/IzpisGradiva.php?id=94231;uspešnost pri delu/delovna učinkovitost/opravljanje dela
 job insecurity;negotovost zaposlitve;https://dk.um.si/IzpisGradiva.php?id=95329;
 work-life balance;usklajevanje dela in zasebnega življenja;https://dk.um.si/IzpisGradiva.php?id=72819;usklajevanje poklicnega in zasebnega življenja/ravnovesje med delom in zasebnim življenjem/ravnovesje med poklicnim in zasebnim življenjem/ravnotežje med delom in zasebnim življenjem
 psychological contract;psihološka pogodba;https://dk.um.si/IzpisGradiva.php?id=16829;

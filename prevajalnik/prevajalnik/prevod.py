@@ -13,7 +13,7 @@ from .claude import MODELI, RAZLICICA_NAVODIL, RAZLICICA_PREGLEDA, Moznost, Napa
 from .delo import PREGLED, Delo, Vrstica
 from .formati import PRIPIS, ZAKLEP, NapakaDatoteke, odpri
 from .formati.txt import Txt
-from .preverjanje import opozorila_o_izrazih, opozorila_o_zapisu
+from .preverjanje import opozorila_o_izrazih, opozorila_o_zapisu, zdruzi_opombe
 from .segment import Segment, brez_oznak, manjkajoce_stevilke, napacen_jezik, napake, nepopoln, popravi, poved_okoli, vsebinske_napake, zamenjave
 from .shramba import Spomin, izrazi_v_besedilu
 from .stroka import vgrajeni
@@ -119,6 +119,7 @@ class Naloga:
             datoteke = dok.shrani(mapa, self.pot.stem + PRIPIS)
         delo = Delo(self.pot, datoteke, [Vrstica.iz_segmenta(s) for s in dok.segmenti], self.m.pdf_izhod, self.podrocje, self.m.navodila,
                     self.izrazi, self.strokovni, getattr(dok, "sken_bloki", {}), dok.opozorila + self.opozorila, povzetek_dokumenta=self.povzetek)
+        zdruzi_opombe(delo.vrstice)
         if self.m.pregled and delo.vrstice:
             self._drugi_pregled(delo)
         return Rezultat(delo, self.znakov)
@@ -311,7 +312,7 @@ class Naloga:
         if manjka := manjkajoce_stevilke(s.besedilo, s.prevod):
             s.opozorila.append("Preveri številke: " + ", ".join(manjka[:5]) + ".")
         s.opozorila += opozorila_o_zapisu(s.besedilo, s.prevod)
-        s.opozorila += opozorila_o_izrazih(s.besedilo, s.prevod, self.izrazi, self.strokovni)[:5]
+        s.opozorila += opozorila_o_izrazih(s.besedilo, s.prevod, self.izrazi, self.strokovni)
 
     # ---------- drugi pregled pomena ----------
 
@@ -439,6 +440,7 @@ def _naloga(delo: Delo, motor, spomin: Spomin, preklic) -> Naloga:
 def prevedi_znova(delo: Delo, indeksi: list[int], motor, spomin: Spomin, zelja: str = "", preklic: threading.Event | None = None) -> list[int]:
     """Nov prevod izbranih odstavkov: po novih izrazih v delo.izrazi ali po uporabnikovi želji. Vrne spremenjene vrstice."""
     naloga = _naloga(delo, motor, spomin, preklic)
+    skupne = delo.skupne_opombe(delo.enake(*indeksi))
     segmenti = {i: Segment(delo.vrstice[i].izvirnik, delo.vrstice[i].vrsta) for i in indeksi}
     if zelja:
         for i, s in segmenti.items():
@@ -460,6 +462,8 @@ def prevedi_znova(delo: Delo, indeksi: list[int], motor, spomin: Spomin, zelja: 
     if spremenjene and delo.pregledano and not zelja:
         naloga.preglej(delo, spremenjene)
     if spremenjene:
+        zdruzi_opombe(delo.vrstice)
+        delo.opomba_naprej([en for en in skupne if en not in delo.skupne_opombe(range(len(delo.vrstice)))])
         delo.neshranjeno = True
         delo.shrani(spomin)
     return sorted(set(spremenjene))
@@ -484,6 +488,7 @@ def prevedi_besedilo(besedilo: str, motor, moznosti: Moznosti, spomin: Spomin, p
     naloga._segmenti(dok.segmenti)
     naloga._preveri_preklic()
     delo = Delo("besedilo", [], [Vrstica.iz_segmenta(s) for s in dok.segmenti], opozorila=naloga.opozorila)
+    zdruzi_opombe(delo.vrstice)
     if moznosti.pregled:
         naloga.preglej(delo)
     return dok.sestavi(), list(dict.fromkeys(delo.opozorila + [o for v in delo.vrstice for o in v.opozorila]))

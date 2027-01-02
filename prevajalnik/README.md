@@ -76,7 +76,7 @@ Seznam literature ostane v izvirniku. Prevedeno ime ali postavka vprašalnika ni
 
 ## Kako program preverja prevod
 
-**Sam, brez dodatnih stroškov:** ali so v prevodu vse številke, ali je besedilo v slovenščini in ni sumljivo kratko, ali so ostale slike in opombe ter ali so uporabljeni izrazi iz slovarčka in z vgrajenega seznama (v katerem koli sklonu). Označi tudi obrnjen znak < ali >, decimalno piko namesto vejice, avtorja, ki je izpadel iz navedbe vira, podvojeno besedo in nezaprt oklepaj.
+**Sam, brez dodatnih stroškov:** ali so v prevodu vse številke, ali je besedilo v slovenščini in ni sumljivo kratko, ali so ostale slike in opombe ter ali so uporabljeni izrazi iz slovarčka in z vgrajenega seznama (v katerem koli sklonu). Označi tudi obrnjen znak < ali >, decimalno piko namesto vejice, avtorja, ki je izpadel iz navedbe vira, podvojeno besedo in nezaprt oklepaj. Če je vgrajen izraz preveden drugače, je opomba samo pri prvem takem odstavku in pove, v koliko odstavkih je še; klik na **Drugačen izraz** ga zamenja v celem dokumentu. Izraz iz tvojega slovarčka program preveri v vsakem odstavku.
 
 **Drugi pregled pomena:** Claude v ločenem klicu prevod primerja z izvirnikom in označi spremenjen pomen, izpuščeno zanikanje, obrnjeno smer povezave, izpuščen ali dodan podatek, preveč gotovo trditev in dvomljiv izraz. K opombi napiše razlago in predlog; z **Popravi po opombi** odstavek prevede znova. Besedila ne spreminja sam. Pregled izklopiš pred prevodom (**Po prevodu preveri pomen**), za starejši prevod pa ga zaženeš v oknu za pregled: klikni gumb s tremi pikami in **Preveri pomen celega prevoda**.
 

@@ -262,7 +262,9 @@ def test_enter_izbere_moznost(okolje):
 
 def test_ob_menjavi_teme_ostanejo_oznake_berljive(okolje, tmp_path):
     p = odpri_pregled(okolje, tmp_path / "a.docx")
+    p.delo.vrstice[0].opozorila = ["Preveri izraz: za resilience je v stroki običajno psihološka odpornost."]
     p.pokazi_vrstico(0)
+    p._oznaci()
     okolje.okno._isci_povsod("resilience")
     i = okolje.okno.iskanje_povsod
     okolje.pocakaj(lambda: i.zadetki)

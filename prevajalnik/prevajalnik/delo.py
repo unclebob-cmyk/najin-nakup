@@ -10,6 +10,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .formati import PRIPIS, ZAKLEP, NapakaDatoteke, odpri, prosta_pot
+from .preverjanje import OPOMBA_IZRAZ, opozorila_o_izrazih, uporabljen, zdruzi_opombe
 from .segment import Segment, brez_oznak, popravi
 from .shramba import Spomin, zapisi_celo
 
@@ -103,20 +104,36 @@ class Delo:
 
     def popravi_vec(self, prevodi: dict[int, str], spomin: Spomin, pripombe: dict[int, list[str]] | None = None) -> list[int]:
         """Več popravkov hkrati in pripombe, ki jih je treba še pregledati. Vrne vrstice z novim prevodom."""
-        spremenjene = []
+        spremenjene, popravljeni = [], set()
         for i, prevod in prevodi.items():
             izvirnik = self.vrstice[i].izvirnik
             prevod = popravi(izvirnik, prevod)
+            popravljeni |= {en for en, sl in self.skupne_opombe([i]).items() if uporabljen(sl, brez_oznak(prevod))}
             for j in self.enake(i):
                 v = self.vrstice[j]
                 v.prevod, v.popravljeno, v.opozorila = prevod, True, []
                 spremenjene.append(j)
             spomin.zapisi_popravek(self.pot.name, izvirnik, prevod)
+        self.opomba_naprej(popravljeni)
         for i, opombe in (pripombe or {}).items():
             self.vrstice[i].opozorila = self.vrstice[i].opozorila + opombe
         self.neshranjeno = self.neshranjeno or bool(spremenjene)
         self.shrani(spomin)
         return sorted(spremenjene)
+
+    def skupne_opombe(self, indeksi) -> dict[str, str]:
+        """Izrazi iz opomb pri teh odstavkih, ki veljajo tudi za druge odstavke."""
+        return {m[1]: m[2] for j in indeksi for o in self.vrstice[j].opozorila if (m := OPOMBA_IZRAZ.fullmatch(o)) and m[3]}
+
+    def opomba_naprej(self, izrazi):
+        """Kdor v prvem odstavku izraz popravi na običajnega, ga želi tudi v ostalih, zato gre skupna opomba k naslednjemu. Če odstavek samo potrdi, je ni več."""
+        if not izrazi:
+            return
+        for v in self.vrstice:
+            if not v.popravljeno and any(en[:3].lower() in v.izvirnik.lower() for en in izrazi):
+                v.opozorila = v.opozorila + [o for o in opozorila_o_izrazih(v.izvirnik, v.prevod or "", self.izrazi, self.strokovni)
+                                             if (m := OPOMBA_IZRAZ.fullmatch(o)) and m[1] in izrazi and o not in v.opozorila]
+        zdruzi_opombe(self.vrstice)
 
     def potrdi(self, indeksi: list[int], spomin: Spomin) -> list[int]:
         """Odstavki so pregledani in v redu."""

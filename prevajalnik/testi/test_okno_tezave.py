@@ -13,7 +13,7 @@ from okolje import word
 from pomoc import Motor
 from prevajalnik import gui
 from prevajalnik.delavci import opis_napake
-from prevajalnik.delo import Delo
+from prevajalnik.delo import Delo, Vrstica
 from prevajalnik.formati import PRIPIS, prosta_pot
 from prevajalnik.gradniki import Kartica, VnosNarocnine, se_priblizno
 from prevajalnik.okno_pregled import omenjeno
@@ -304,6 +304,31 @@ def test_potrdi_vse_ohrani_pravkar_vpisan_popravek(o, tmp_path):
     assert p.delo.za_preverjanje == 0 and p.delo.vrstice[0].prevod == "Tam je bilo trideset ljudi." and p.delo.neshranjeno
     p.razveljavi.click()
     assert p.delo.vrstice[0].prevod == "Tam je bilo trideset ljudi." and p.delo.neshranjeno and p.delo.za_preverjanje == 1
+
+
+def test_prevod_iz_starejse_razlicice_ima_po_eno_opombo_na_izraz(o, tmp_path, monkeypatch):
+    opomba = "Preveri izraz: za anxiety je v stroki običajno anksioznost."
+    Delo(tmp_path / "a.docx", [tmp_path / "a (slovensko).docx"], [Vrstica(f"Anxiety {n}", "Tesnoba", opozorila=[opomba]) for n in range(280)],
+         strokovni=[("anxiety", "anksioznost")]).shrani(o.okno.spomin)
+    okno = gui.Okno(o.motor)
+    okno.show()
+    k = okno.kartice[0]
+    assert "280" in k.nalepka.text()
+    okno._preglej(k)
+    p = okno.pregledi[k.id_dela]
+    assert p.delo.za_preverjanje == 1 and "279 odstavkih" in p.opozorilo.text() and "280" not in k.nalepka.text()
+    predlog = []
+    monkeypatch.setattr(p, "_nov_izraz", lambda en, sl: predlog.append((en, sl)))
+    p.izraz.click()                             # v okno za izraz vpiše kar izraz iz opombe
+    p.prevod.setPlainText("Anksioznost")
+    p._shrani_odstavek()                        # opomba gre k naslednjemu odstavku, razveljavitev pa jo vrne
+    assert not p.delo.vrstice[0].opozorila and "278 odstavkih" in p.delo.vrstice[1].opozorila[0]
+    p._v_redu()
+    assert p.vrstica == 1 and "278 odstavkih" in p.opozorilo.text()
+    p._razveljavi()
+    assert p.delo.vrstice[0].prevod == "Tesnoba" and "279 odstavkih" in p.delo.vrstice[0].opozorila[0] and not p.delo.vrstice[1].opozorila
+    assert predlog == [("anxiety", "anksioznost")] and [s.cursor.selectedText() for s in p.izvirnik.extraSelections()] == ["Anxiety"]
+    okno.close()
 
 
 def test_nehoten_popravek_lahko_razveljavis(o, tmp_path):

@@ -80,6 +80,28 @@ def opozorila_o_izrazih(izvirnik: str, prevod: str, izrazi, strokovni) -> list[s
     return opozorila
 
 
+OPOMBA_IZRAZ = re.compile(r"Preveri izraz: za (.+?) je v stroki običajno (.+?)\.(?: Enako še v (\d+) odstavk(?:u|ih)\.)?")
+
+
+def zdruzi_opombe(vrstice) -> bool:
+    """Drugačen izraz je ena odločitev za cel dokument, ne nova napaka v vsakem odstavku. Opomba zato ostane samo pri prvem in pove, koliko jih je še.
+    Opusti tudi opombe starejših različic za izraze, ki so medtem med uveljavljenimi. Vrne, ali se je kaj spremenilo."""
+    mesta: dict[str, list[tuple]] = {}
+    prej = [v.opozorila for v in vrstice]
+    for v in vrstice:
+        opombe = {m[1]: m for o in v.opozorila if (m := OPOMBA_IZRAZ.fullmatch(o))}
+        if opombe:
+            v.opozorila = [o for o in v.opozorila if not OPOMBA_IZRAZ.fullmatch(o)]
+        for en, m in opombe.items():
+            if not any(uporabljen(oblika, brez_oznak(v.prevod or "")) for oblika in druge_oblike().get(en, ())):
+                mesta.setdefault(en, []).append((v, m))
+    for en, najdene in mesta.items():
+        v, prva = najdene[0]
+        se = len(najdene) - 1 + sum(int(m[3] or 0) for _, m in najdene)
+        v.opozorila = v.opozorila + [f"Preveri izraz: za {en} je v stroki običajno {prva[2]}." + (f" Enako še v {se} odstavk{'u' if se % 100 == 1 else 'ih'}." if se else "")]
+    return prej != [v.opozorila for v in vrstice]
+
+
 PRIMERJAVE = re.compile("[<>≤≥]")
 # Samo tam, kjer gre gotovo za decimalko: .05, za znakom = ali < in pred enoto. »2.1« je lahko tudi poglavje, 1.204 pa tisočica.
 PIKA = re.compile(r"(?<![\w.,/])0?\.\d+(?![\w./])|(?<=[=<>≤≥≈±])\s?[-−–]?\d+\.(?!\d{3}(?!\d))\d+(?![\w./])"
