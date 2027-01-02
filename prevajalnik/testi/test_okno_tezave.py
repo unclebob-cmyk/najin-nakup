@@ -69,7 +69,7 @@ def test_menjava_oblike_med_branjem(o, tmp_path):
     pdf(tmp_path / "a.pdf", [[((72, 100, 500, 200), "<p>Students report distress at the university.</p>")]])
     o.okno.dodaj([tmp_path / "a.pdf"])
     o.okno.pdf.setCurrentIndex(1)
-    o.pocakaj(lambda: not o.okno.branja)
+    o.pocakaj(lambda: not o.okno.branja and prebrano(o)())      # nit se lahko konča, preden okno dobi njen rezultat
     assert len(o.okno.kartice) == 1 and o.okno.kartice[0].stanje == "pripravljeno"
     o.okno._prevedi()
     o.pocakaj(lambda: not o.okno.nit)
