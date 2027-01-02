@@ -1,14 +1,19 @@
 """Gradniki, ki jih uporablja več oken. Barve, slog in ikone so v videz.py."""
 from __future__ import annotations
 
+import os
+import re
+import shutil
 import sys
+import time
+from datetime import date
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, Qt, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QPainter
+from PySide6.QtCore import QEvent, QRectF, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QPainter, QTextBlockFormat, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QPlainTextEdit, QProgressBar, QPushButton,
-    QRadioButton, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
+    QApplication, QBoxLayout, QButtonGroup, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QProgressBar, QPushButton, QRadioButton,
+    QScrollArea, QScrollBar, QSizePolicy, QStackedWidget, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from .formati import KONCNICE
@@ -36,13 +41,35 @@ def gumb(besedilo, klik, ime="", namig="") -> QPushButton:
     return g
 
 
-def gumb_z_menijem(besedilo, moznosti, ime="") -> QPushButton:
-    g = QPushButton(f"{besedilo} ▾")
-    g.setObjectName(ime)
-    g.setAccessibleName(besedilo)
+class IkonskiGumb(QPushButton):
+    """Gumb z ikono namesto besedila; kaj naredi, pove namig."""
+
+    def __init__(self, ikona: str, namig: str, klik=None, ime="ikonski"):
+        super().__init__()
+        self.ikona = ikona
+        self.setObjectName(ime)
+        self.setFixedSize(34, 34)
+        self.setToolTip(namig)
+        self.setAccessibleName(namig)
+        if klik:
+            self.clicked.connect(lambda: klik())
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        narisi(p, self.ikona, QRectF((self.width() - 18) / 2, (self.height() - 18) / 2, 18, 18), BARVE["tiho" if self.isEnabled() else "drsnik"],
+               2.6 if self.ikona == "vec" else 1.8)
+
+
+def dodaj_meni(g: QPushButton, moznosti) -> QPushButton:
+    """moznosti: (napis, klik); None je ločilna črta."""
     meni = QMenu(g)
-    for oznaka, klik in moznosti:
-        meni.addAction(oznaka).triggered.connect(lambda _=False, k=klik: k())
+    for moznost in moznosti:
+        if moznost:
+            meni.addAction(moznost[0]).triggered.connect(lambda _=False, k=moznost[1]: k())
+        else:
+            meni.addSeparator()
     g.setMenu(meni)
     return g
 
@@ -64,10 +91,12 @@ def odpri_pot(pot: Path):
     QDesktopServices.openUrl(QUrl.fromLocalFile(str(pot)))
 
 
-def velikost_okna(okno: QWidget, sirina: int, visina: int):
-    """Okno odpre tako, da na prenosniku ne sega čez rob zaslona."""
+def velikost_okna(okno: QWidget, sirina: int, visina: int, najmanj=(0, 0)):
+    """Okno odpre tako, da tudi na majhnem ali močno povečanem zaslonu ne sega čez rob."""
     prostor = okno.screen().availableGeometry()
-    okno.resize(min(sirina, prostor.width() - 40), min(visina, prostor.height() - 60))
+    sirina, visina = min(sirina, prostor.width() - 40), min(visina, prostor.height() - 60)
+    okno.setMinimumSize(min(najmanj[0], sirina), min(najmanj[1], visina))
+    okno.resize(sirina, visina)
 
 
 def dolarjev(znesek: float) -> str:
@@ -75,7 +104,20 @@ def dolarjev(znesek: float) -> str:
 
 
 def strosek(znesek: float) -> str:
-    return f"Strošek: {dolarjev(znesek)}." if znesek else "Brez doplačila."
+    return f"Strošek: {dolarjev(znesek)}" if znesek else "Brez doplačila"
+
+
+def kdaj(dan: str) -> str:
+    """Datum ISO v obliki, kot bi ga povedali: Danes, Včeraj ali 2. 1. 2027."""
+    dan, danes = date.fromisoformat(dan), date.today()
+    return {0: "Danes", 1: "Včeraj"}.get((danes - dan).days, f"{dan.day}. {dan.month}. {dan.year}")
+
+
+def se_priblizno(sekund: float) -> str:
+    if sekund < 50:
+        return "še manj kot minuto"
+    ur, minut = divmod(max(1, round(sekund / 60)), 60)
+    return f"še približno {ur} h {minut} min" if ur else f"še približno {minut} min"
 
 
 def obseg(od: float, do: float) -> str:
@@ -84,16 +126,52 @@ def obseg(od: float, do: float) -> str:
     return f"približno {od:.2f} do {do:.2f} $".replace(".", ",")
 
 
-class PoljeBesedila(QPlainTextEdit):
-    """Datoteke, spuščene na polje, prepusti oknu, namesto da bi vanj vpisalo njihovo pot."""
-
+class PoljeBesedila(QTextEdit):
+    """Navadno besedilo z razmikom med vrsticami, ki je prijazen branju. Datoteke, spuščene na polje, prepusti oknu."""
     def __init__(self, besedilo="", ime=""):
-        super().__init__(besedilo)
+        super().__init__()
         self.setObjectName(ime)
+        self.visina_vrstice = 25 if ime == "branje" else 20
+        if ime == "branje":
+            self.document().setDocumentMargin(0)        # poravnano z naslovom nad poljem
+        self.setAcceptRichText(False)
         self.setTabChangesFocus(True)
+        self.setPlainText(besedilo)
+
+    def oblika_odstavka(self) -> QTextBlockFormat:
+        f = QTextBlockFormat()
+        f.setLineHeight(self.visina_vrstice, QTextBlockFormat.LineHeightTypes.MinimumHeight.value)
+        return f
+
+    def setPlainText(self, besedilo):
+        prej = self.blockSignals(True)
+        super().setPlainText(besedilo)
+        kazalec = QTextCursor(self.document())
+        kazalec.select(QTextCursor.SelectionType.Document)
+        kazalec.mergeBlockFormat(self.oblika_odstavka())
+        self.document().clearUndoRedoStacks()
+        self.blockSignals(prej)
+        self.textChanged.emit()
+
+    def clear(self):
+        self.setPlainText("")
 
     def canInsertFromMimeData(self, vir):
         return not vir.hasUrls() and super().canInsertFromMimeData(vir)
+
+    def oznaci(self, vzorci: list[str]):
+        """Obarva, kar omenja opomba ali kar iščeš (regularni izrazi). Besedila ne spremeni."""
+        izbire, besedilo = [], self.toPlainText()
+        f = QTextCharFormat()
+        f.setBackground(QColor(BARVE["oznaceno"]))
+        for najdeno in re.finditer("|".join(vzorci), besedilo, re.I) if vzorci else ():
+            if najdeno[0]:
+                izbira = QTextEdit.ExtraSelection()
+                izbira.format, izbira.cursor = f, QTextCursor(self.document())
+                izbira.cursor.setPosition(najdeno.start())
+                izbira.cursor.setPosition(najdeno.end(), QTextCursor.MoveMode.KeepAnchor)
+                izbire.append(izbira)
+        self.setExtraSelections(izbire)
 
 
 class Skrajsano(QLabel):
@@ -148,6 +226,231 @@ class IkonaDatoteke(QWidget):
         p.drawText(self.rect(), Qt.AlignCenter, self.oznaka)
 
 
+class Segmenti(QFrame):
+    """Izbira med nekaj možnostmi, ki so vidne vse hkrati."""
+    currentIndexChanged = Signal(int)
+
+    def __init__(self, *moznosti):
+        super().__init__()
+        self.setObjectName("segmenti")
+        self.vrednosti, self.skupina = [], QButtonGroup(self)
+        self.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+        h = QHBoxLayout(self)
+        h.setContentsMargins(3, 3, 3, 3)
+        h.setSpacing(2)
+        for n, (oznaka, vrednost) in enumerate(moznosti):
+            g = QPushButton(oznaka)
+            g.setObjectName("segment")
+            g.setCheckable(True)
+            g.setChecked(n == 0)
+            self.skupina.addButton(g, n)
+            self.vrednosti.append(vrednost)
+            h.addWidget(g)
+        self.skupina.idToggled.connect(lambda n, da: da and self.currentIndexChanged.emit(n))
+
+    def currentIndex(self) -> int:
+        return self.skupina.checkedId()
+
+    def currentData(self):
+        return self.vrednosti[self.currentIndex()]
+
+    def setCurrentIndex(self, n: int):
+        self.skupina.button(n).setChecked(True)
+
+    def izberi(self, vrednost):
+        self.setCurrentIndex(self.vrednosti.index(vrednost) if vrednost in self.vrednosti else 0)
+
+    def setItemText(self, n: int, besedilo: str):
+        self.skupina.button(n).setText(besedilo)
+
+
+class Dvojica(QFrame):
+    """Izvirnik in prevod v skupnem okviru: drug ob drugem, v ozkem oknu pa drug pod drugim, če je dovolj višine."""
+
+    def __init__(self, levo, desno, meja=560):
+        super().__init__()
+        self.setObjectName("okvir")
+        self.meja, self.crta = meja, QFrame(objectName="crta")
+        self.v = QBoxLayout(QBoxLayout.LeftToRight, self)
+        self.v.setContentsMargins(0, 0, 0, 0)
+        self.v.setSpacing(0)
+        for del_ in (levo, self.crta, desno):
+            if del_ is self.crta:
+                self.v.addWidget(del_)
+                continue
+            del_.setContentsMargins(20, 10, 12, 14)
+            del_.setSpacing(8)
+            self.v.addLayout(del_, 1)
+        self._usmeri()
+
+    def _usmeri(self):
+        ozko = self.width() < self.meja and self.height() >= 340
+        self.v.setDirection(QBoxLayout.TopToBottom if ozko else QBoxLayout.LeftToRight)
+        self.crta.setMinimumSize(0 if ozko else 1, 1 if ozko else 0)
+        self.crta.setMaximumSize(16777215 if ozko else 1, 1 if ozko else 16777215)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._usmeri()
+
+
+class Opomba(QFrame):
+    """Opozorilo ob odstavku, po želji z gumbom: v širokem oknu ob besedilu, v ozkem pod njim."""
+
+    def __init__(self, gumb_: QPushButton):
+        super().__init__()
+        self.setObjectName("opomba")
+        h = QHBoxLayout(self)
+        h.setContentsMargins(14, 11, 12, 11)
+        h.setSpacing(11)
+        h.addWidget(Ikona("opozorilo", 20, "opozorilo"), 0, Qt.AlignTop)
+        self.napis = napis("")
+        self.napis.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.v = QBoxLayout(QBoxLayout.LeftToRight)
+        self.v.setSpacing(10)
+        self.v.addWidget(self.napis, 1)
+        self.v.addWidget(gumb_, 0, Qt.AlignTop | Qt.AlignLeft)
+        h.addLayout(self.v, 1)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.v.setDirection(QBoxLayout.TopToBottom if self.width() < 620 else QBoxLayout.LeftToRight)
+
+
+class Obvestilo(QFrame):
+    """Kratko sporočilo na dnu okna, po potrebi z gumbom Razveljavi. Čez nekaj sekund izgine samo."""
+    SEKUND = 9
+
+    def __init__(self, stars: QWidget):
+        super().__init__(stars)
+        self.setObjectName("obvestilo")
+        h = QHBoxLayout(self)
+        h.setContentsMargins(16, 6, 8, 6)
+        h.setSpacing(8)
+        self.napis = napis("", "", False)
+        self.gumb = gumb("", self._klik)
+        self.klik = self.po_izteku = None
+        self.odmik = lambda: 0                  # višina vrstice na dnu strani, ki je sporočilo ne sme prekriti
+        h.addWidget(self.napis)
+        h.addWidget(self.gumb)
+        self.ura = QTimer(self, singleShot=True)
+        self.ura.timeout.connect(self.zapri)
+        stars.installEventFilter(self)
+        self.hide()
+
+    def pokazi(self, besedilo: str, dejanje="", klik=None, po_izteku=None):
+        """po_izteku se izvede, ko razveljavitev ni več mogoča."""
+        self.zapri()
+        self.klik, self.po_izteku = klik, po_izteku
+        self.napis.setText(besedilo)
+        self.gumb.setText(dejanje)
+        self.gumb.setVisible(bool(dejanje))
+        self.setMinimumHeight(44)
+        self.postavi()
+        self.raise_()
+        self.show()
+        self.ura.start(self.SEKUND * 1000)
+
+    def zapri(self):
+        self.ura.stop()
+        self.hide()
+        po_izteku, self.klik, self.po_izteku = self.po_izteku, None, None
+        if po_izteku:
+            po_izteku()
+
+    def _klik(self):
+        klik, self.po_izteku = self.klik, None
+        self.zapri()
+        if klik:
+            klik()
+
+    def postavi(self):
+        self.adjustSize()
+        s = self.parentWidget()
+        self.move(max(8, (s.width() - self.width()) // 2), s.height() - self.height() - 18 - self.odmik())
+
+    def eventFilter(self, predmet, dogodek):
+        if dogodek.type() == QEvent.Resize and self.isVisible():
+            self.postavi()
+        return False
+
+
+class Drsnik(QScrollArea):
+    """Navpično drsenje. Drsnik leži nad praznim robom strani, zato vsebini ne jemlje širine in ostane poravnana z naslovom."""
+
+    def __init__(self, vsebina: QWidget):
+        super().__init__()
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setWidget(vsebina)
+        pravi, self.vrstica = self.verticalScrollBar(), QScrollBar(Qt.Vertical, self)
+        pravi.rangeChanged.connect(self._obseg)
+        pravi.valueChanged.connect(self.vrstica.setValue)
+        self.vrstica.valueChanged.connect(pravi.setValue)
+        self._obseg()
+
+    def _obseg(self, *_):
+        pravi, sirina = self.verticalScrollBar(), self.vrstica.sizeHint().width()
+        self.vrstica.setRange(0, pravi.maximum())
+        self.vrstica.setPageStep(pravi.pageStep())
+        self.vrstica.setSingleStep(pravi.singleStep())
+        self.vrstica.setGeometry(self.width() - sirina, 0, sirina, self.height())
+        self.vrstica.setVisible(pravi.maximum() > 0)
+        self.vrstica.raise_()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._obseg()
+
+
+class Stran(QWidget):
+    """Naslov, vsebina in po želji vrstica z dejanji na dnu. Na širokem zaslonu se vsebina ne raztegne, ampak ostane v berljivem stolpcu."""
+
+    def __init__(self, naslov: str, najvec=900, drsi=True):
+        super().__init__()
+        self.setObjectName("platno")
+        self.najvec, self.deli, self.dno = najvec, [], None
+        self.zunaj = QVBoxLayout(self)
+        self.zunaj.setContentsMargins(0, 0, 0, 0)
+        self.zunaj.setSpacing(0)
+        glava = self._del(QHBoxLayout, 24, 14)
+        self.glava = glava.layout()
+        self.glava.setSpacing(8)
+        self.glava.addWidget(napis(naslov, "naslov", False))
+        self.glava.addStretch()
+        glava.setMinimumHeight(76)
+        vsebina = self._del(QVBoxLayout, 2, 24)
+        self.v = vsebina.layout()
+        self.drsnik = Drsnik(vsebina) if drsi else None
+        self.zunaj.addWidget(glava)
+        self.zunaj.addWidget(self.drsnik or vsebina, 1)
+
+    def _del(self, postavitev, zgoraj, spodaj, ime="platno") -> QFrame:
+        w = QFrame(objectName=ime)
+        postavitev(w)
+        self.deli.append((w, zgoraj, spodaj))
+        return w
+
+    def podnozje(self) -> QFrame:
+        self.dno = self._del(QVBoxLayout, 14, 14, "podnozje")
+        self.zunaj.addWidget(self.dno)
+        return self.dno
+
+    def visina_podnozja(self) -> int:
+        return self.dno.height() if self.dno and self.dno.isVisible() else 0
+
+    def _poravnaj(self):
+        rob = max(32 if self.width() > 720 else 20, (self.width() - self.najvec) // 2)
+        for w, zgoraj, spodaj in self.deli:
+            w.layout().setContentsMargins(rob, zgoraj, rob, spodaj)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._poravnaj()
+
+
 # ---------- krmilo ob levem robu ----------
 
 class KrmilniGumb(QPushButton):
@@ -167,7 +470,7 @@ class KrmilniGumb(QPushButton):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setOpacity(1 if self.isEnabled() else 0.45)
-        narisi(p, self.ikona, QRectF(13, (self.height() - 20) / 2, 20, 20), BARVE["poudarek" if self.isChecked() else "tiho"])
+        narisi(p, self.ikona, QRectF(13 if self.text() else (self.width() - 20) / 2, (self.height() - 20) / 2, 20, 20), BARVE["poudarek" if self.isChecked() else "tiho"])
 
 
 class StanjePovezave(QPushButton):
@@ -220,15 +523,15 @@ class Znak(QWidget):
 
 class Zavihki(QWidget):
     """Strani programa z izbiro ob levem robu. V ozkem oknu ostanejo samo ikone."""
-    SIROKO, OZKO, MEJA = 214, 66, 860
+    SIROKO, OZKO, MEJA = 218, 62, 860
 
     def __init__(self):
         super().__init__()
         self.krmilo, self.strani = QFrame(objectName="krmilo"), QStackedWidget()
         self.skupina, self.gumbi = QButtonGroup(self), []
         v = QVBoxLayout(self.krmilo)
-        v.setContentsMargins(10, 16, 10, 12)
-        v.setSpacing(4)
+        v.setContentsMargins(10, 18, 10, 12)
+        v.setSpacing(2)
         glava = QHBoxLayout()
         glava.setContentsMargins(6, 0, 0, 0)
         glava.setSpacing(10)
@@ -239,7 +542,7 @@ class Zavihki(QWidget):
         v.addLayout(glava)
         v.addSpacing(16)
         self.seznam = QVBoxLayout()
-        self.seznam.setSpacing(4)
+        self.seznam.setSpacing(2)
         v.addLayout(self.seznam)
         v.addStretch()
         self.stanje = StanjePovezave()
@@ -286,30 +589,56 @@ class Zavihki(QWidget):
 # ---------- dokumenti ----------
 
 class Odlaganje(QFrame):
-    """Polje, kamor povlečeš datoteke. Spustiš jih lahko kamor koli v okno."""
+    """Polje, kamor povlečeš datoteke ali nanj klikneš. Spustiš jih lahko kamor koli v okno."""
     datoteke = Signal(list)
 
     def __init__(self):
         super().__init__()
         self.setObjectName("odlaganje")
+        self.setCursor(Qt.PointingHandCursor)
         v = QVBoxLayout(self)
-        v.setContentsMargins(20, 26, 20, 26)
+        v.setContentsMargins(20, 30, 20, 30)
         v.setSpacing(6)
         v.addWidget(Ikona("odlozi", 44), 0, Qt.AlignCenter)
-        v.addSpacing(4)
+        v.addSpacing(6)
         for besedilo, ime in (("Sem povleci angleške članke ali druge datoteke", "odsek"), ("PDF, Word, PowerPoint, knjige EPUB in besedilo TXT", "tiho")):
             n = napis(besedilo, ime)
             n.setAlignment(Qt.AlignCenter)
             v.addWidget(n)
-        v.addSpacing(8)
+        v.addSpacing(10)
         self.gumb = gumb("Izberi datoteke", self.izberi, "drugi", "Ctrl + O")
         v.addWidget(self.gumb, 0, Qt.AlignCenter)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.LeftButton and self.rect().contains(e.position().toPoint()):
+            self.izberi()
 
     def izberi(self):
         vzorec = " ".join("*" + k for k in KONCNICE)
         poti, _ = QFileDialog.getOpenFileNames(self.window(), "Izberi datoteke za prevod", "", f"Dokumenti ({vzorec});;Vse datoteke (*)")
         if poti:
             self.datoteke.emit([Path(p) for p in poti])
+
+
+class Prednosti(QWidget):
+    """Kaj lahko pričakuješ od prevoda; vidno, dokler je seznam prazen."""
+
+    def __init__(self):
+        super().__init__()
+        h = QHBoxLayout(self)
+        h.setContentsMargins(4, 14, 4, 0)
+        h.setSpacing(26)
+        for ikona, naslov, opis in (("enako", "Enaka oblika", "Slike, tabele in opombe ostanejo na svojem mestu."),
+                                    ("mapa", "Izvirnik ostane", "Prevod se shrani v isto mapo kot nova datoteka."),
+                                    ("kakovost", "Pregled prevoda", "Dvomljiva mesta so označena, popraviš jih kar tukaj.")):
+            v = QVBoxLayout()
+            v.setSpacing(4)
+            v.addWidget(Ikona(ikona))
+            v.addSpacing(2)
+            v.addWidget(napis(naslov, "krepko"))
+            v.addWidget(napis(opis, "tiho"))
+            v.addStretch()
+            h.addLayout(v, 1)
 
 
 class Spusti(QWidget):
@@ -354,13 +683,14 @@ class Kartica(QFrame):
         self.setObjectName("okvir")
         self.pot, self.dokument, self.stanje = pot, None, "berem"
         self.id_dela, self.datoteke, self.branje = None, [], None
+        self._zacetek = ("", 0.0, 0.0)          # faza, čas in delež ob njenem začetku, za oceno preostalega časa
         mreza = QGridLayout(self)
         mreza.setContentsMargins(14, 12, 12, 12)
         mreza.setHorizontalSpacing(13)
-        mreza.setVerticalSpacing(5)
+        mreza.setVerticalSpacing(4)
         ime = Skrajsano(pot.name, "krepko")
         ime.setToolTip(str(pot))
-        self.nalepka = napis("", "nalepka", False)
+        self.nalepka = gumb("", lambda: self.preglej.emit(self), "nalepka", "Odpri označene odstavke")
         self.nalepka.hide()
         self.opis = napis("Berem …", "tiho")
         self.opis.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -370,17 +700,19 @@ class Kartica(QFrame):
         self.vrstica.setRange(0, 1000)
         self.vrstica.hide()
         self.gumbi = QHBoxLayout()
-        self.gumbi.setSpacing(8)
-        self.gumbi.setContentsMargins(0, 4, 0, 0)
-        self.brisi = gumb("Odstrani", lambda: self.odstrani.emit(self), "povezava")
+        self.gumbi.setSpacing(6)
+        self.brisi = IkonskiGumb("zapri", "Odstrani s seznama", lambda: self.odstrani.emit(self))
         self.brisi.setAccessibleName(f"Odstrani {pot.name}")
-        mreza.addWidget(IkonaDatoteke(pot), 0, 0, 2, 1, Qt.AlignTop)
+        opis = QHBoxLayout()
+        opis.setSpacing(8)
+        opis.addWidget(self.nalepka, 0, Qt.AlignTop)
+        opis.addWidget(self.opis, 1)
+        mreza.addWidget(IkonaDatoteke(pot), 0, 0, 3, 1, Qt.AlignTop)
         mreza.addWidget(ime, 0, 1)
-        mreza.addWidget(self.nalepka, 0, 2, Qt.AlignRight | Qt.AlignVCenter)
-        mreza.addWidget(self.brisi, 0, 3, Qt.AlignRight | Qt.AlignTop)
-        mreza.addWidget(self.opis, 1, 1, 1, 3)
-        mreza.addWidget(self.vrstica, 2, 1, 1, 3)
-        mreza.addLayout(self.gumbi, 3, 1, 1, 3)
+        mreza.addLayout(opis, 1, 1)
+        mreza.addWidget(self.vrstica, 2, 1)
+        mreza.addLayout(self.gumbi, 0, 2, 3, 1, Qt.AlignVCenter)
+        mreza.addWidget(self.brisi, 0, 3, 3, 1, Qt.AlignVCenter)
         mreza.setColumnStretch(1, 1)
 
     def nastavi(self, stanje, besedilo, napaka=False):
@@ -392,10 +724,15 @@ class Kartica(QFrame):
         self.nalepka.hide()
 
     def napredek(self, faza, delez):
+        zdaj = time.monotonic()
+        if faza != self._zacetek[0]:
+            self._zacetek = (faza, zdaj, delez)
         if faza in ("Prevajam", "Preverjam pomen"):
+            trajanje, opravljeno = zdaj - self._zacetek[1], delez - self._zacetek[2]
+            ostane = f" · {se_priblizno(trajanje * (1 - delez) / opravljeno)}" if trajanje > 15 and opravljeno > 0.04 and delez < 1 else ""
             self.vrstica.setRange(0, 1000)
             self.vrstica.setValue(int(delez * 1000))
-            self.nastavi("dela", f"{faza}, {int(delez * 100)} %")
+            self.nastavi("dela", f"{faza} · {int(delez * 100)} %{ostane}")
         else:
             self.vrstica.setRange(0, 0 if faza != "Čakam na pregled izrazov" else 1000)
             self.nastavi("dela", f"{faza} …")
@@ -403,29 +740,33 @@ class Kartica(QFrame):
     def pokazi_delo(self, id_dela: str, p: dict):
         """p je povzetek dela (delo.py)."""
         self.id_dela, self.datoteke = id_dela, [Path(d) for d in p["datoteke"]]
-        leto, mesec, dan = p["dan"].split("-")
-        deli = [f"Prevedeno {int(dan)}. {int(mesec)}. {leto}. {strosek(p['cena'])}", *p["opozorila"]]
+        placilo = strosek(p["cena"])
+        deli = [kdaj(p["dan"]), placilo[0].lower() + placilo[1:]]
         if p.get("pregledano"):             # prevodi iz starejše različice tega podatka nimajo
-            deli.insert(1, "Pomen je pregledan še enkrat.")
+            deli.append("pomen pregledan")
         if p["neshranjeno"]:
-            deli.insert(1, "Popravki še niso vpisani v dokument.")
-        self.nastavi("koncano", " ".join(deli))
-        if p["za_preverjanje"]:
-            self.nalepka.setText(f"za preverjanje: {p['za_preverjanje']}")
+            deli.append("popravki še niso vpisani v dokument")
+        self.nastavi("koncano", "\n".join([" · ".join(deli), *p["opozorila"]]))
+        if n := p["za_preverjanje"]:
+            self.nalepka.setText(f"{n} za preverjanje")
             self.nalepka.show()
-        self.gumbi.addWidget(gumb("Odpri prevod", self._odpri, "drugi"))
+        # Poudarjeno je, kar je smiselno narediti naslednje.
+        self.gumbi.addWidget(gumb("Odpri", self._odpri, "" if n else "drugi", "Odpri prevod"))
         if p["za_pregled"]:
-            self.gumbi.addWidget(gumb("Preglej in popravi", lambda: self.preglej.emit(self)))
-        self.gumbi.addStretch()
-        self.gumbi.addWidget(gumb_z_menijem("Več", [
-            ("Odpri mapo", lambda: odpri_pot(self.datoteke[0].parent)), ("Prevedi znova", lambda: self.znova.emit(self)),
-            ("Odstrani s seznama", lambda: self.odstrani.emit(self))], "povezava"))
+            self.gumbi.addWidget(gumb("Preglej", lambda: self.preglej.emit(self), "drugi" if n else "", "Primerjaj z izvirnikom in popravi"))
+        self.gumbi.addWidget(dodaj_meni(IkonskiGumb("vec", f"Več možnosti za {self.pot.name}"), [
+            ("Odpri mapo", lambda: odpri_pot(self.datoteke[0].parent)), ("Odpri izvirnik", lambda: odpri_pot(self.pot)), ("Prevedi znova", lambda: self.znova.emit(self)),
+            None, ("Odstrani s seznama", lambda: self.odstrani.emit(self))]))
+
+    def mouseDoubleClickEvent(self, e):
+        if self.stanje == "koncano":
+            self._odpri()
 
     def _odpri(self):
         if self.datoteke[0].exists():
             return odpri_pot(self.datoteke[0])
-        nastavi_napis(self.opis, f"Datoteke »{self.datoteke[0].name}« ni več v mapi {self.datoteke[0].parent}. Če jo želiš nazaj, izberi Več in Prevedi znova; "
-                                 "že prevedeno besedilo je shranjeno.", "napaka")
+        nastavi_napis(self.opis, f"Datoteke »{self.datoteke[0].name}« ni več v mapi {self.datoteke[0].parent}. Če jo želiš nazaj, odpri meni s tremi pikami in izberi "
+                                 "Prevedi znova; že prevedeno besedilo je shranjeno.", "napaka")
 
     def _pobrisi_gumbe(self):
         while self.gumbi.count():
@@ -485,24 +826,34 @@ class Vnos(QWidget):
         self.gumb.setEnabled(not dela)
 
 
+def odpri_powershell() -> bool:
+    """Odpre prazno okno, da ga ni treba iskati v meniju Start. Ukaz vanj prilepi uporabnik sam."""
+    try:
+        os.startfile(shutil.which("powershell") or "powershell.exe")
+        return True
+    except (AttributeError, OSError):           # funkcijo startfile ima samo Windows
+        return False
+
+
 class VnosNarocnine(Vnos):
     """Prijava poteka v Claude Code in brskalniku, program je ne vidi."""
     preveri = Signal()
 
     def __init__(self):
         super().__init__()
-        self.korak(1, "Kopiraj ukaz. Namesti program Claude Code podjetja Anthropic in odpre prijavo.")
+        okna = sys.platform == "win32"
+        self.caka = False                       # ukaz je kopiran; ko se vrneš v program, povezavo preveri sam
+        self.korak(1, "Klikni gumb. Kopira ukaz in odpre okno Windows PowerShell." if okna else "Kopiraj ukaz in odpri Terminal.")
         self.ukaz = QLineEdit(UKAZ)
         self.ukaz.setReadOnly(True)
         self.ukaz.setCursorPosition(0)
         self.ukaz.setAccessibleName("Ukaz za namestitev in prijavo")
-        self.kopiraj = gumb("Kopiraj ukaz", self._kopiraj)
+        self.kopiraj = gumb("Kopiraj in odpri" if okna else "Kopiraj ukaz", self._kopiraj, "drugi")
         self.vrsta(self.ukaz, self.kopiraj)
-        okno = "V meniju Start poišči Windows PowerShell in ga odpri" if sys.platform == "win32" else "Odpri Terminal (pritisni ⌘ in preslednico, nato vpiši Terminal)"
-        self.korak(2, f"{okno}. Prilepi ukaz in pritisni Enter.")
+        self.korak(2, f"V tem oknu pritisni {'Ctrl + V' if okna else '⌘ + V'} in nato Enter. Ukaz namesti program Claude Code podjetja Anthropic.")
         self.korak(3, "V brskalniku, ki se odpre, se prijavi z računom, na katerem imaš naročnino.")
-        self.korak(4, "Vrni se sem in klikni:")
-        self.gumb = gumb("Preveri povezavo", self.preveri.emit, "drugi")
+        self.korak(4, "Vrni se sem. Program povezavo preveri sam; če je ne, klikni gumb.")
+        self.gumb = gumb("Preveri povezavo", self.preveri.emit)
         self.stanje = napis("", "tiho")
         self.stanje.hide()
         self.navodila = gumb("Pokaži korake za povezavo", lambda: self.strni(False), "povezava")
@@ -518,7 +869,10 @@ class VnosNarocnine(Vnos):
     def _kopiraj(self):
         self.ukaz.selectAll()
         QApplication.clipboard().setText(UKAZ)
-        self.kopiraj.setText("Kopirano")
+        self.caka = True
+        odprto = odpri_powershell()
+        self.pokazi("Ukaz je kopiran. V oknu PowerShell pritisni Ctrl + V in Enter." if odprto else "Ukaz je kopiran." if sys.platform != "win32" else
+                    "Ukaz je kopiran. V meniju Start poišči Windows PowerShell, ga odpri in prilepi ukaz.")
 
 
 class VnosKljuca(Vnos):
@@ -613,18 +967,53 @@ class Povezava(QWidget):
             vnos.pokazi(besedilo, **kako)
 
 
-class Odsek(QFrame):
-    """Kartica z ikono in naslovom v nastavitvah."""
+class Odsek(QWidget):
+    """Skupina nastavitev: naslov z ikono in pod njim okvir z vrsticami, ločenimi s črto."""
 
     def __init__(self, ikona: str, naslov: str):
         super().__init__()
-        self.setObjectName("okvir")
-        self.v = QVBoxLayout(self)
-        self.v.setContentsMargins(18, 15, 18, 16)
-        self.v.setSpacing(10)
-        glava = QHBoxLayout()
-        glava.setSpacing(10)
-        glava.addWidget(Ikona(ikona))
-        glava.addWidget(napis(naslov, "odsek", False))
-        glava.addStretch()
-        self.v.addLayout(glava)
+        zunaj = QVBoxLayout(self)
+        zunaj.setContentsMargins(0, 0, 0, 10)
+        zunaj.setSpacing(9)
+        zunaj.addLayout(self.glava(ikona, naslov))
+        okvir = QFrame(objectName="okvir")
+        self.v = QVBoxLayout(okvir)
+        self.v.setContentsMargins(18, 14, 18, 14)
+        self.v.setSpacing(12)
+        zunaj.addWidget(okvir)
+
+    @staticmethod
+    def glava(ikona: str, naslov: str) -> QHBoxLayout:
+        h = QHBoxLayout()
+        h.setContentsMargins(2, 0, 0, 0)
+        h.setSpacing(9)
+        h.addWidget(Ikona(ikona, 20))
+        h.addWidget(napis(naslov, "odsek", False))
+        h.addStretch()
+        return h
+
+    def vrstica(self, naslov: str, opis: str, *gradniki, pod=None) -> QLabel:
+        """Ime in razlaga levo, izbira desno. Vrne napis z razlago."""
+        if self.v.count():
+            self.v.addWidget(crta())
+        h = QHBoxLayout()
+        h.setSpacing(18)
+        levo = QVBoxLayout()
+        levo.setSpacing(2)
+        levo.addWidget(napis(naslov, "krepko"))
+        razlaga = napis(opis, "tiho")
+        razlaga.setVisible(bool(opis))
+        levo.addWidget(razlaga)
+        h.addLayout(levo, 1)
+        for g in gradniki:
+            h.addWidget(g, 0, Qt.AlignVCenter)
+        self.v.addLayout(h)
+        if pod:
+            self.v.addWidget(pod)
+        return razlaga
+
+
+def crta() -> QFrame:
+    c = QFrame(objectName="crta")
+    c.setFixedHeight(1)
+    return c

@@ -317,7 +317,7 @@ class Naloga:
         try:
             self.preglej(delo)
         except (Preklicano, NapakaPovezave):
-            delo.opozorila.append("Drugi pregled pomena se je ustavil. Ponoviš ga v oknu za pregled pod Več.")
+            delo.opozorila.append("Drugi pregled pomena se je ustavil. Ponoviš ga v oknu za pregled z gumbom ···.")
 
     def preglej(self, delo: Delo, indeksi: list[int] | None = None) -> list[int]:
         """Claude prevod primerja z izvirnikom in dopiše opombe. Ročno popravljenih odstavkov ne pregleduje. Vrne označene vrstice."""

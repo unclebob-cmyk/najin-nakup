@@ -73,6 +73,11 @@ class NarocninaMotor(ClaudeMotor):
         """Prijava in en kratek prevod, da je potrjena celotna pot."""
         self.prevedi([{"id": 1, "kind": "paragraph", "text": "The sample was small."}], "")
 
+    def prijavljen(self) -> bool:
+        """Samo stanje prijave, brez prevoda in porabe."""
+        self._preveri_prijavo()
+        return True
+
     def _preveri_prijavo(self):
         if not self.ukaz:
             raise NapakaPovezave("Claude Code na tem računalniku še ni nameščen. Sledi korakom v nastavitvah.")

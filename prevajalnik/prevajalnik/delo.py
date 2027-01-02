@@ -112,6 +112,14 @@ class Delo:
         self.shrani(spomin)
         return enake
 
+    def obnovi(self, prej: dict[int, Vrstica], neshranjeno: bool, spomin: Spomin):
+        """Razveljavi zadnjo spremembo: vrne odstavke, kakršni so bili pred njo."""
+        for j, v in prej.items():
+            self.vrstice[j] = v
+            spomin.zapisi_popravek(self.pot.name, v.izvirnik, v.prevod if v.popravljeno else None)
+        self.neshranjeno = neshranjeno
+        self.shrani(spomin)
+
     # ---------- dokument ----------
 
     def zapisi(self, spomin: Spomin) -> bool:

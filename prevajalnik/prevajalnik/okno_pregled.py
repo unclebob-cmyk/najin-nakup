@@ -2,19 +2,22 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt, Signal
-from PySide6.QtGui import QColor, QKeySequence, QShortcut, QTextCharFormat, QTextCursor, QTextFormat
+from PySide6.QtCore import QAbstractListModel, QModelIndex, QRectF, QSize, QSortFilterProxyModel, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QKeySequence, QPainter, QShortcut, QTextCharFormat, QTextCursor, QTextFormat, QTextLayout
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView, QInputDialog, QLineEdit,
-    QMainWindow, QMessageBox, QPlainTextEdit, QSplitter, QTableView, QTextEdit, QVBoxLayout, QWidget,
+    QAbstractItemView, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QInputDialog, QLineEdit, QListView,
+    QMainWindow, QMessageBox, QSplitter, QStackedWidget, QStyle, QStyledItemDelegate, QVBoxLayout, QWidget,
 )
 
 from .delavci import Opravilo
-from .delo import Delo
+from .delo import PREGLED, Delo
 from .formati import prosta_pot
-from .gradniki import gumb, gumb_z_menijem, nastavi_napis, napis, odpri_pot, velikost_okna
+from .gradniki import (
+    Dvojica, Ikona, IkonaDatoteke, IkonskiGumb, Opomba, PoljeBesedila, Segmenti, Skrajsano, crta, dodaj_meni, gumb, nastavi_napis, napis, odpri_pot, velikost_okna,
+)
 from .prevod import preveri_pomen, prevedi_znova
 from .segment import brez_oznak, razcleni
 from .shramba import izrazi_v_besedilu
@@ -25,13 +28,11 @@ SKLAD = QTextFormat.Property.UserProperty + 1   # v katerih oznakah <gN> je bese
 PRAZNA = QTextFormat.Property.UserProperty + 2  # številka oznake <xN/>
 
 
-class UrejevalnikPrevoda(QTextEdit):
+class UrejevalnikPrevoda(PoljeBesedila):
     """Uporabnik vidi navadno besedilo: oblikovani deli so podčrtani, namesto slik in opomb je ◆. Oznake se ohranijo v ozadju."""
 
     def __init__(self):
-        super().__init__()
-        self.setAcceptRichText(False)
-        self.setTabChangesFocus(True)
+        super().__init__(ime="branje")
         self.setAccessibleName("Prevod odstavka")
 
     def nastavi(self, besedilo: str):
@@ -102,9 +103,32 @@ class UrejevalnikPrevoda(QTextEdit):
         super().keyPressEvent(e)
 
 
-class Model(QAbstractTableModel):
-    STOLPCI = ("Izvirnik", "Prevod")
+VRSTE_ODSTAVKOV = {"paragraph": "Odstavek", "heading": "Naslov", "title": "Naslov", "table cell": "Tabela", "label or table cell": "Tabela ali oznaka", "list item": "Seznam",
+                   "footnote": "Opomba", "comment": "Komentar", "chart label": "Grafikon", "caption": "Podnapis"}
 
+
+def kje(v) -> str:
+    """Stran, prosojnica ali del dokumenta; za navadno besedilo v Wordu pa, kakšen odstavek je."""
+    return v.mesto if v.mesto not in ("", "Besedilo") else VRSTE_ODSTAVKOV.get(v.vrsta, "Odstavek")
+
+
+def omenjeno(opozorila: list[str]) -> tuple[list[str], list[str]]:
+    """Kaj v izvirniku in kaj v prevodu omenjajo opombe, da se v besedilu lahko obarva. Vrne regularne izraze."""
+    en, sl = [], []
+    for o in opozorila:
+        if o.startswith(PREGLED):
+            o = o.split(" Predlog: ")[0]
+            en += re.findall(r'"([^"]+)"', o)
+            sl += re.findall("»([^«]+)«", o)
+        elif m := re.match(r"Preveri številke: (.+)\.$", o):
+            en += m[1].split(", ")
+        elif m := re.match(r"(?:Preveri izraz: za|Izraz s seznama ni uporabljen:) (.+?) (?:je v stroki|→)", o):
+            en.append(m[1])
+    return tuple([rf"(?<!\w){re.escape(n.strip(' .,;'))}" + (r"(?![\w]|[.,]\d)" if n.strip(" .,;")[-1:].isdigit() else "") for n in nizi if n.strip(" .,;")]
+                 for nizi in (en, sl))
+
+
+class Model(QAbstractListModel):
     def __init__(self, delo: Delo):
         super().__init__()
         self.delo = delo
@@ -112,27 +136,63 @@ class Model(QAbstractTableModel):
     def rowCount(self, _=QModelIndex()):
         return len(self.delo.vrstice)
 
-    def columnCount(self, _=QModelIndex()):
-        return 2
-
-    def headerData(self, i, smer, vloga=Qt.DisplayRole):
-        if vloga == Qt.DisplayRole and smer == Qt.Horizontal:
-            return self.STOLPCI[i]
-
     def data(self, i, vloga=Qt.DisplayRole):
         v = self.delo.vrstice[i.row()]
-        if vloga == Qt.DisplayRole:
-            return brez_oznak(v.izvirnik if i.column() == 0 else v.prevod or "–").replace("\n", " ")
-        if vloga == Qt.ForegroundRole and v.opozorila:
-            return QColor(BARVE["opozorilo"])
+        if vloga in (Qt.DisplayRole, Qt.AccessibleTextRole):
+            return brez_oznak(v.prevod or "–").replace("\n", " ")
+        if vloga == Qt.UserRole:
+            return v
         if vloga == Qt.ToolTipRole and v.opozorila:
-            return " ".join(dict.fromkeys(v.opozorila))
-        if vloga == Qt.TextAlignmentRole:
-            return Qt.AlignLeft | Qt.AlignVCenter
+            return "\n".join(dict.fromkeys(v.opozorila))
 
     def osvezi(self, vrstice):
         for v in vrstice:
-            self.dataChanged.emit(self.index(v, 0), self.index(v, 1))
+            self.dataChanged.emit(self.index(v), self.index(v))
+
+
+class Predogled(QStyledItemDelegate):
+    """Odstavek na seznamu: kje je, ali ga je treba preveriti, in začetek prevoda v dveh vrsticah."""
+    VISINA = 82
+
+    def sizeHint(self, *_):
+        return QSize(100, self.VISINA)
+
+    def paint(self, p, izgled, i):
+        v, r = i.data(Qt.UserRole), QRectF(izgled.rect)
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing)
+        if izgled.state & QStyle.State_Selected:
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(BARVE["krmilo_izbrano"]))
+            p.drawRoundedRect(r.adjusted(8, 1, -8, -1), 9, 9)
+        else:
+            p.setPen(QColor(BARVE["rob_svetel"]))
+            p.drawLine(r.left() + 18, r.bottom(), r.right() - 18, r.bottom())
+        r = r.adjusted(18, 9, -18, -8)
+        pisava = QFont(izgled.font)
+        pisava.setPixelSize(12)
+        oznaka, barva = ("za preverjanje", "opozorilo") if v.opozorila else ("popravljeno", "poudarek") if v.popravljeno else ("", "tiho")
+        vrstica = QRectF(r.left(), r.top(), r.width(), 17)
+        p.setFont(pisava)
+        p.setPen(QColor(BARVE["tiho"]))
+        p.drawText(vrstica, Qt.AlignLeft | Qt.AlignVCenter, kje(v))
+        pisava.setBold(True)
+        p.setFont(pisava)
+        p.setPen(QColor(BARVE[barva]))
+        p.drawText(vrstica, Qt.AlignRight | Qt.AlignVCenter, oznaka)
+        pisava.setPixelSize(14)
+        pisava.setBold(v.vrsta in ("heading", "title"))
+        p.setFont(pisava)
+        p.setPen(QColor(BARVE["crke"]))
+        besedilo, mere = i.data()[:300], QFontMetricsF(pisava)
+        prelom = QTextLayout(besedilo, pisava)
+        prelom.beginLayout()
+        prva = prelom.createLine()
+        prva.setLineWidth(r.width())
+        prelom.endLayout()
+        for n, del_ in enumerate((besedilo[:prva.textLength()], mere.elidedText(besedilo[prva.textLength():].strip(), Qt.ElideRight, r.width()))):
+            p.drawText(QRectF(r.left(), r.top() + 20 + n * 20, r.width(), 20), Qt.AlignLeft | Qt.AlignVCenter, del_)
+        p.restore()
 
 
 class Filter(QSortFilterProxyModel):
@@ -208,97 +268,33 @@ class PregledOkno(QMainWindow):
     def __init__(self, delo: Delo, motor, spomin, stars=None):
         super().__init__(stars, Qt.Window)
         self.delo, self.motor, self.spomin = delo, motor, spomin
-        self.opravilo, self.vrstica = None, -1
+        self.opravilo, self.vrstica, self._prej = None, -1, None
         self.setWindowTitle(f"Pregled: {delo.pot.name}")
-        velikost_okna(self, 1120, 780)
-        self.setMinimumSize(720, 520)
         platno = QWidget(objectName="platno")
         self.setCentralWidget(platno)
         v = QVBoxLayout(platno)
-        v.setContentsMargins(18, 14, 18, 14)
-        v.setSpacing(10)
-
-        zgoraj = QHBoxLayout()
-        self.iskanje = QLineEdit()
-        self.iskanje.setPlaceholderText("Išči v izvirniku in prevodu")
-        self.iskanje.setClearButtonEnabled(True)
-        self.iskanje.textChanged.connect(self._filtriraj)
-        self.katere = QComboBox()
-        for oznaka, vrednost in (("Vsi odstavki", "vse"), ("Za preverjanje", "oznacene"), ("Popravljeni", "popravljene")):
-            self.katere.addItem(oznaka, vrednost)
-        self.katere.setAccessibleName("Kateri odstavki")
-        self.katere.currentIndexChanged.connect(self._filtriraj)
-        zgoraj.addWidget(self.iskanje, 1)
-        zgoraj.addWidget(self.katere)
-        zgoraj.addSpacing(12)
-        self.vec = gumb_z_menijem("Več", [("Preveri pomen celega prevoda", self._preveri_pomen), ("Odpri prevedeno datoteko", lambda: odpri_pot(self.delo.datoteke[0])), ("Shrani primerjavo za tisk ali pošiljanje", self._primerjava)])
-        self.vpisi = gumb("Vpiši popravke v dokument", self._vpisi, "glavni")
-        zgoraj.addWidget(self.vec)
-        zgoraj.addWidget(self.vpisi)
-        v.addLayout(zgoraj)
-
-        self.model = Model(delo)
-        self.filter = Filter(self.model)
-        self.tabela = QTableView()
-        self.tabela.setModel(self.filter)
-        self.tabela.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.tabela.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        self.tabela.verticalHeader().hide()
-        self.tabela.verticalHeader().setDefaultSectionSize(46)
-        self.tabela.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.tabela.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.tabela.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.tabela.setTabKeyNavigation(False)
-        self.tabela.setAccessibleName("Odstavki")
-        self.tabela.selectionModel().currentRowChanged.connect(self._izbrana)
-
-        spodaj = QWidget()
-        s = QVBoxLayout(spodaj)
-        s.setContentsMargins(0, 6, 0, 0)
-        s.setSpacing(8)
-        para = QHBoxLayout()
-        para.setSpacing(10)
-        self.izvirnik = QPlainTextEdit()
-        self.izvirnik.setReadOnly(True)
-        self.izvirnik.setTabChangesFocus(True)
-        self.izvirnik.setAccessibleName("Izvirnik odstavka")
-        self.prevod = UrejevalnikPrevoda()
-        for oznaka, polje in (("Izvirnik", self.izvirnik), ("Prevod (popravi kar tukaj)", self.prevod)):
-            stolpec = QVBoxLayout()
-            stolpec.addWidget(napis(oznaka, "tiho"))
-            stolpec.addWidget(polje, 1)
-            para.addLayout(stolpec, 1)
-        s.addLayout(para, 1)
-        self.opozorilo = napis("", "opozorilo")
-        self.legenda = napis(f"Podčrtano je v dokumentu oblikovano drugače (npr. ležeče). {ZNAK} je slika, opomba ali enačba.", "tiho")
-        s.addWidget(self.opozorilo)
-        s.addWidget(self.legenda)
-        vrsta = QHBoxLayout()
-        self.prejsnji = gumb("Prejšnji", lambda: self._premakni(-1), namig="Alt + puščica gor")
-        self.naslednji = gumb("Naslednji", lambda: self._premakni(1), namig="Alt + puščica dol")
-        self.v_redu = gumb("V redu, naslednji", self._v_redu, "drugi", "Ctrl + Enter")
-        self.drugace = gumb("Prevedi drugače …", self._drugace, namig="Claude odstavek prevede znova po tvoji želji")
-        self.izraz = gumb("Drugačen izraz …", self._izraz, namig="Izraz popravi v celem dokumentu in ga shrani v slovarček")
-        for g in (self.prejsnji, self.naslednji, self.v_redu):
-            vrsta.addWidget(g)
-        vrsta.addStretch()
-        vrsta.addWidget(self.drugace)
-        vrsta.addWidget(self.izraz)
-        s.addLayout(vrsta)
-        vrsta = QHBoxLayout()
-        self.sporocilo = napis("", "tiho")
-        self.prekini = gumb("Prekini", lambda: self.opravilo and self.opravilo.preklic.set())
-        self.prekini.hide()
-        vrsta.addWidget(self.sporocilo, 1)
-        vrsta.addWidget(self.prekini)
-        s.addLayout(vrsta)
-
-        deljenje = QSplitter(Qt.Vertical)
-        deljenje.addWidget(self.tabela)
-        deljenje.addWidget(spodaj)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(0)
+        v.addWidget(self._glava())
+        v.addWidget(crta())
+        deljenje = QSplitter(Qt.Horizontal)
+        deljenje.setHandleWidth(1)
+        deljenje.addWidget(self._seznam())
+        self.vsebina = QStackedWidget()
+        self.vsebina.addWidget(self._odstavek())
+        self.vsebina.addWidget(self._prazno())
+        desno = QWidget(objectName="platno")
+        d = QVBoxLayout(desno)
+        d.setContentsMargins(0, 0, 0, 8)
+        d.setSpacing(0)
+        d.addWidget(self.vsebina, 1)
+        d.addLayout(self._vrstica_stanja())
+        deljenje.addWidget(desno)
         deljenje.setChildrenCollapsible(False)
-        deljenje.setSizes([380, 340])
+        deljenje.setStretchFactor(1, 1)
+        deljenje.setSizes([340, 840])
         v.addWidget(deljenje, 1)
+        velikost_okna(self, 1180, 780, najmanj=(840, 440))
         for tipke, kaj in (("Alt+Up", lambda: self._premakni(-1)), ("Alt+Down", lambda: self._premakni(1)), ("Ctrl+Return", self._v_redu), ("Ctrl+F", self.iskanje.setFocus)):
             QShortcut(QKeySequence(tipke), self).activated.connect(kaj)
 
@@ -308,19 +304,155 @@ class PregledOkno(QMainWindow):
         self._osvezi()
         self.prevod.setFocus()
 
+    def _glava(self):
+        glava = QFrame(objectName="platno")
+        h = QHBoxLayout(glava)
+        h.setContentsMargins(20, 12, 20, 12)
+        h.setSpacing(12)
+        h.addWidget(IkonaDatoteke(self.delo.pot))
+        ime = QVBoxLayout()
+        ime.setSpacing(1)
+        ime.addStretch()
+        ime.addWidget(Skrajsano(self.delo.pot.name, "odsek"))
+        self.stanje = napis("", "tiho", False)
+        ime.addWidget(self.stanje)
+        ime.addStretch()
+        h.addLayout(ime, 1)
+        self.vec = dodaj_meni(IkonskiGumb("vec", "Več možnosti"), [
+            ("Preveri pomen celega prevoda", self._preveri_pomen), None, ("Odpri prevedeno datoteko", lambda: odpri_pot(self.delo.datoteke[0])),
+            ("Odpri izvirnik", lambda: odpri_pot(self.delo.pot)), ("Shrani primerjavo za tisk ali pošiljanje", self._primerjava)])
+        self.vpisi = gumb("Vpiši popravke v dokument", self._vpisi, "drugi")
+        h.addWidget(self.vec)
+        h.addWidget(self.vpisi)
+        return glava
+
+    def _seznam(self):
+        stolpec = QFrame(objectName="stolpec")
+        stolpec.setMinimumWidth(320)
+        v = QVBoxLayout(stolpec)
+        v.setContentsMargins(0, 12, 0, 0)
+        v.setSpacing(10)
+        self.iskanje = QLineEdit()
+        self.iskanje.setPlaceholderText("Išči v izvirniku in prevodu")
+        self.iskanje.setClearButtonEnabled(True)
+        self.iskanje.textChanged.connect(self._filtriraj)
+        self.katere = Segmenti(("Vsi", "vse"), ("Za preverjanje", "oznacene"), ("Popravljeni", "popravljene"))
+        self.katere.setAccessibleName("Kateri odstavki")
+        self.katere.currentIndexChanged.connect(self._filtriraj)
+        for w in (self.iskanje, self.katere):
+            h = QHBoxLayout()
+            h.setContentsMargins(12, 0, 12, 0)
+            h.addWidget(w)
+            v.addLayout(h)
+        self.model = Model(self.delo)
+        self.filter = Filter(self.model)
+        self.seznam = QListView(objectName="seznam")
+        self.seznam.setModel(self.filter)
+        self.seznam.setItemDelegate(Predogled(self.seznam))
+        self.seznam.setUniformItemSizes(True)
+        self.seznam.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.seznam.setAccessibleName("Odstavki")
+        self.seznam.selectionModel().currentRowChanged.connect(self._izbrana)
+        v.addWidget(self.seznam, 1)
+        return stolpec
+
+    def _odstavek(self):
+        w = QWidget(objectName="platno")
+        v = QVBoxLayout(w)
+        v.setContentsMargins(20, 12, 20, 6)
+        v.setSpacing(10)
+        vrsta = QHBoxLayout()
+        vrsta.setSpacing(2)
+        self.kje = napis("", "tiho", False)
+        self.prejsnji = IkonskiGumb("gor", "Prejšnji odstavek (Alt + puščica gor)", lambda: self._premakni(-1))
+        self.naslednji = IkonskiGumb("dol", "Naslednji odstavek (Alt + puščica dol)", lambda: self._premakni(1))
+        vrsta.addWidget(self.kje, 1)
+        vrsta.addWidget(self.prejsnji)
+        vrsta.addWidget(self.naslednji)
+        v.addLayout(vrsta)
+
+        self.po_opombi = gumb("Popravi po opombi", self._po_opombi, namig="Claude odstavek prevede znova in upošteva opombo")
+        self.opomba = Opomba(self.po_opombi)
+        self.opozorilo = self.opomba.napis
+        v.addWidget(self.opomba)
+
+        self.izvirnik = PoljeBesedila(ime="branje")
+        self.izvirnik.setReadOnly(True)
+        self.izvirnik.setAccessibleName("Izvirnik odstavka")
+        self.prevod = UrejevalnikPrevoda()
+        stolpca = []
+        for oznaka, namig, polje in (("Angleško", "", self.izvirnik), ("Slovensko", "popravi kar tukaj", self.prevod)):
+            stolpec = QVBoxLayout()
+            glava = QHBoxLayout()
+            glava.addWidget(napis(oznaka, "krepko", False))
+            glava.addWidget(napis(namig, "tiho", False))
+            glava.addStretch()
+            stolpec.addLayout(glava)
+            stolpec.addWidget(polje, 1)
+            stolpca.append(stolpec)
+        v.addWidget(Dvojica(*stolpca, meja=600), 1)
+        self.legenda = napis(f"Podčrtano je v dokumentu oblikovano drugače (npr. ležeče). {ZNAK} je slika, opomba ali enačba.", "drobno")
+        v.addWidget(self.legenda)
+        vrsta = QHBoxLayout()
+        vrsta.setSpacing(4)
+        self.drugace = gumb("Prevedi drugače …", self._drugace, "povezava", "Claude odstavek prevede znova po tvoji želji")
+        self.izraz = gumb("Drugačen izraz …", self._izraz, "povezava", "Izraz popravi v celem dokumentu in ga shrani v slovarček")
+        self.v_redu = gumb("V redu, naslednji", self._v_redu, "glavni", "Ctrl + Enter")
+        vrsta.addWidget(self.drugace)
+        vrsta.addWidget(self.izraz)
+        vrsta.addStretch()
+        vrsta.addWidget(self.v_redu)
+        v.addLayout(vrsta)
+        return w
+
+    def _vrstica_stanja(self):
+        vrsta = QHBoxLayout()
+        vrsta.setContentsMargins(22, 0, 16, 0)
+        self.sporocilo = napis("", "tiho")
+        self.sporocilo.setMinimumHeight(30)
+        self.razveljavi = gumb("Razveljavi", self._razveljavi, "povezava")
+        self.razveljavi.hide()
+        self.prekini = gumb("Prekini", lambda: self.opravilo and self.opravilo.preklic.set(), "povezava")
+        self.prekini.hide()
+        vrsta.addWidget(self.sporocilo, 1)
+        vrsta.addWidget(self.razveljavi)
+        vrsta.addWidget(self.prekini)
+        return vrsta
+
+    def _prazno(self):
+        """Ko na seznamu ni nobenega odstavka: vse je pregledano ali pa iskanje nima zadetkov."""
+        w = QWidget(objectName="platno")
+        v = QVBoxLayout(w)
+        v.setSpacing(8)
+        v.addStretch(2)
+        v.addWidget(Ikona("kljukica", 44), 0, Qt.AlignCenter)
+        self.prazno_naslov, self.prazno_opis = napis("", "odsek"), napis("", "tiho")
+        for n in (self.prazno_naslov, self.prazno_opis):
+            n.setAlignment(Qt.AlignCenter)
+            v.addWidget(n)
+        v.addSpacing(8)
+        self.prazno_vpisi = gumb("Vpiši popravke v dokument", self._vpisi, "glavni")
+        v.addWidget(self.prazno_vpisi, 0, Qt.AlignCenter)
+        v.addStretch(3)
+        return w
+
     # ---------- izbira in urejanje ----------
+
+    def _izberi(self, n: int):
+        self.seznam.setCurrentIndex(self.filter.index(n, 0))
 
     def _izberi_prvo(self):
         if self.filter.rowCount():
-            self.tabela.selectRow(0)
+            self._izberi(0)
         else:
             self._prikazi(-1)
 
     def _filtriraj(self, *_):
         self._shrani_odstavek()
         self.filter.nastavi(self.katere.currentData(), self.iskanje.text().strip())
-        if not self.tabela.currentIndex().isValid() or self.vrstica < 0:
+        if not self.seznam.currentIndex().isValid() or self.vrstica < 0:
             self._izberi_prvo()
+        self._oznaci()
         self._osvezi()
 
     def _izbrana(self, nova, _=None):
@@ -334,10 +466,28 @@ class PregledOkno(QMainWindow):
         self.izvirnik.setPlainText(brez_oznak(v.izvirnik) if v else "")
         self.prevod.nastavi(v.prevod or "" if v else "")
         self._prikazano = self.prevod.besedilo()
-        nastavi_napis(self.opozorilo, "\n".join(dict.fromkeys(v.opozorila)) if v else "", "opozorilo")
-        self.drugace.setText("Popravi po opombi …" if v and v.opombe else "Prevedi drugače …")
-        self.opozorilo.setVisible(bool(v and v.opozorila))
-        self.legenda.setVisible(bool(v and brez_oznak(v.izvirnik) != v.izvirnik))
+        self.opozorilo.setText("\n".join(dict.fromkeys(v.opozorila)).replace(" Predlog: ", "\nPredlog: ") if v else "")
+        self.po_opombi.setVisible(bool(v and v.opombe))
+        self.opomba.setVisible(bool(v and v.opozorila))
+        self._pokazi_legendo()
+        self._oznaci()
+
+    def _pokazi_legendo(self):
+        v = self.delo.vrstice[self.vrstica] if self.vrstica >= 0 else None
+        self.legenda.setVisible(bool(v and brez_oznak(v.izvirnik) != v.izvirnik) and self.height() >= 560)     # v nizkem oknu ima prednost besedilo
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._pokazi_legendo()
+
+    def _oznaci(self):
+        """Obarva, kar omenja opomba, in iskano besedo."""
+        if self.vrstica < 0:
+            return
+        iskano = [re.escape(i)] if (i := self.iskanje.text().strip()) else []
+        en, sl = omenjeno(self.delo.vrstice[self.vrstica].opozorila)
+        self.izvirnik.oznaci(en + iskano)
+        self.prevod.oznaci(sl + iskano)
 
     def _shrani_odstavek(self):
         """Popravek se shrani, ko zapustiš odstavek."""
@@ -347,44 +497,98 @@ class PregledOkno(QMainWindow):
         if novo == self._prikazano or not brez_oznak(novo).strip():
             return
         self._prikazano = novo
+        self._zapomni(self.delo.enake(self.vrstica))
         spremenjene = self.delo.popravi(self.vrstica, novo, self.spomin)
         self.model.osvezi(spremenjene)
-        self._povej("Popravljeno tudi drugje, kjer je enako besedilo." if len(spremenjene) > 1 else "")
+        self._povej("Popravek je shranjen tudi drugje, kjer je enako besedilo." if len(spremenjene) > 1 else "Popravek je shranjen.")
         self.spremenjeno.emit(self.delo)
 
     def _premakni(self, za):
-        nova = self.tabela.currentIndex().row() + za
+        nova = self.seznam.currentIndex().row() + za
         if 0 <= nova < self.filter.rowCount():
-            self.tabela.selectRow(nova)
-            self.tabela.scrollTo(self.tabela.currentIndex())
-        else:
-            self._shrani_odstavek()
-            self._povej("To je prvi odstavek na seznamu." if za < 0 else "To je zadnji odstavek na seznamu." if self.katere.currentData() != "oznacene"
-                        or self.delo.za_preverjanje else "Vsi označeni odstavki so pregledani.")
-            self._osvezi()
+            return self._izberi(nova)
+        self._shrani_odstavek()
+        self._povej("To je prvi odstavek na seznamu." if za < 0 else "To je zadnji odstavek na seznamu.")
+        self._osvezi()
 
     def _v_redu(self):
         if self.vrstica < 0 or self.opravilo:
             return
+        self._povej("")
         self._shrani_odstavek()
         if self.delo.vrstice[self.vrstica].opozorila:
+            self._zapomni(self.delo.enake(self.vrstica))
             self.model.osvezi(self.delo.potrdi(self.vrstica, self.spomin))
-            self.opozorilo.hide()
+            self._prikazi(self.vrstica)
+            self._povej("Označeno kot pregledano.")
             self.spremenjeno.emit(self.delo)
-        self._premakni(1)
+        if self.katere.currentData() != "oznacene":
+            return self._premakni(1)
+        n, kje = self.filter.rowCount(), self.seznam.currentIndex().row()       # na naslednjega, ki še čaka, tudi če je višje na seznamu
+        naprej = next((i % n for i in range(kje + 1, kje + n) if self.filter.index(i % n, 0).data(Qt.UserRole).opozorila), None)
+        if naprej is not None:
+            return self._izberi(naprej)
+        self._filtriraj()                       # seznam je prazen; okno pove, da je pregled končan
+        if not self.delo.za_preverjanje:
+            self._povej("Vsi označeni odstavki so pregledani.")
+
+    def _zapomni(self, indeksi):
+        """Stanje odstavkov pred spremembo, da jo lahko razveljaviš. Velja do naslednje spremembe."""
+        self._prej = indeksi and ({j: replace(self.delo.vrstice[j]) for j in indeksi}, self.delo.neshranjeno, self.vrstica)
+
+    def _razveljavi(self):
+        if not self._prej or self.opravilo:
+            return
+        vrstice, neshranjeno, kje = self._prej
+        self._prej = None
+        self.vrstica = -1                       # prikazanega besedila ne shrani kot popravek
+        self.delo.obnovi(vrstice, neshranjeno, self.spomin)
+        self.model.osvezi(vrstice)
+        self.filter.nastavi(self.katere.currentData(), self.iskanje.text().strip())
+        if (i := self.filter.mapFromSource(self.model.index(kje))).isValid():
+            self.seznam.setCurrentIndex(i)
+            self._prikazi(kje)
+        else:
+            self._izberi_prvo()
+        self._povej("Razveljavljeno.")
+        self._osvezi()
+        self.spremenjeno.emit(self.delo)
 
     def _povej(self, besedilo, napaka=False):
         nastavi_napis(self.sporocilo, besedilo, "napaka" if napaka else "tiho")
 
     def _osvezi(self):
-        dela, izbrana = self.opravilo is not None, self.vrstica >= 0
-        for g in (self.prejsnji, self.naslednji, self.v_redu, self.drugace, self.prevod):
+        dela, izbrana, n = self.opravilo is not None, self.vrstica >= 0, self.seznam.currentIndex().row()
+        for g in (self.v_redu, self.drugace, self.prevod, self.po_opombi):
             g.setEnabled(izbrana and not dela)
-        for g in (self.izraz, self.tabela, self.iskanje, self.katere, self.vec):
+        self.prejsnji.setEnabled(n > 0 and not dela)
+        self.naslednji.setEnabled(n < self.filter.rowCount() - 1 and not dela)
+        for g in (self.izraz, self.seznam, self.iskanje, self.katere, self.vec):
             g.setEnabled(not dela)
         self.vpisi.setEnabled(self.delo.neshranjeno and not dela)
-        self.katere.setItemText(1, f"Za preverjanje ({self.delo.za_preverjanje})")
-        self.katere.setItemText(2, f"Popravljeni ({sum(v.popravljeno for v in self.delo.vrstice)})")
+        self.razveljavi.setVisible(bool(self._prej) and not dela)
+        popravljenih = sum(v.popravljeno for v in self.delo.vrstice)
+        self.katere.setItemText(1, f"Za preverjanje {self.delo.za_preverjanje or ''}".strip())
+        self.katere.setItemText(2, f"Popravljeni {popravljenih or ''}".strip())
+        if izbrana:
+            self.kje.setText(f"{n + 1} od {self.filter.rowCount()} · {kje(self.delo.vrstice[self.vrstica])}")
+        self.stanje.setText("Popravki še niso vpisani v dokument" if self.delo.neshranjeno else "Vsi popravki so v dokumentu" if popravljenih else
+                            f"Odstavkov: {sum(not v.vir for v in self.delo.vrstice)}")
+        self._osvezi_prazno()
+        self.prazno_vpisi.setEnabled(not dela)
+        self.vsebina.setCurrentIndex(0 if izbrana else 1)
+
+    def _osvezi_prazno(self):
+        iskano, katere = self.iskanje.text().strip(), self.katere.currentData()
+        naslov, opis = {
+            "oznacene": ("Vsi označeni odstavki so pregledani", "Odstavek brez oznake ni nujno pravilen. Pod »Vsi« lahko prebereš cel prevod."),
+            "popravljene": ("Popravljenih odstavkov še ni", "Ko prevod popraviš, ga najdeš tukaj."),
+        }.get(katere, ("Ni odstavkov", ""))
+        if iskano:
+            naslov, opis = f"Ni zadetkov za »{iskano}«", "Iščeš lahko po angleškem in slovenskem besedilu."
+        self.prazno_naslov.setText(naslov)
+        self.prazno_opis.setText(opis)
+        self.prazno_vpisi.setVisible(katere == "oznacene" and not iskano and self.delo.neshranjeno)
 
     # ---------- opravila v ozadju ----------
 
@@ -412,10 +616,12 @@ class PregledOkno(QMainWindow):
     def _neuspeh(self, napaka):
         self._koncaj()
         self._zapri_po_vpisu = False
-        self._povej(napaka, True)
+        self._zapomni(None)
+        self._povej(napaka, napaka != "Prekinjeno.")
         self._osvezi()
 
     def _prevedi(self, indeksi, zelja, besedilo):
+        self._zapomni(sorted({j for i in indeksi for j in self.delo.enake(i)}))
         self._s_claudom(lambda motor, preklic: prevedi_znova(self.delo, indeksi, motor, self.spomin, zelja, preklic), self._prevedeno, besedilo)
 
     def _s_claudom(self, delo, po_uspehu, besedilo):
@@ -431,6 +637,7 @@ class PregledOkno(QMainWindow):
 
     def _preveri_pomen(self):
         self._shrani_odstavek()
+        self._zapomni(None)
         self._s_claudom(lambda motor, preklic: preveri_pomen(self.delo, motor, self.spomin, preklic), self._preverjeno,
                         "Claude primerja prevod z izvirnikom …")
 
@@ -445,14 +652,21 @@ class PregledOkno(QMainWindow):
     def _prevedeno(self, spremenjene):
         self.model.osvezi(spremenjene)
         self._prikazi(self.vrstica)
-        self._povej(f"Na novo prevedenih odstavkov: {len(spremenjene)}." if spremenjene else "Odstavka ni bilo mogoče prevesti drugače.", not spremenjene)
+        if not spremenjene:
+            self._zapomni(None)
+        self._povej("Odstavka ni bilo mogoče prevesti drugače." if not spremenjene else "Odstavek je preveden na novo." if len(spremenjene) == 1 else
+                    f"Na novo prevedenih odstavkov: {len(spremenjene)}.", not spremenjene)
 
     def _drugace(self):
-        zelja, da = QInputDialog.getText(self, "Prevedi drugače", "Kaj naj bo drugače? Na primer: krajše, bolj dobesedno, »score« naj bo dosežek.",
-                                          text=" ".join(self.delo.vrstice[self.vrstica].opombe))
+        zelja, da = QInputDialog.getText(self, "Prevedi drugače", "Kaj naj bo drugače? Na primer: krajše, bolj dobesedno, »score« naj bo dosežek.")
         if da and zelja.strip():
             self._shrani_odstavek()
             self._prevedi([self.vrstica], zelja.strip(), "Prevajam odstavek …")
+
+    def _po_opombi(self):
+        opombe = " ".join(self.delo.vrstice[self.vrstica].opombe)
+        self._shrani_odstavek()
+        self._prevedi([self.vrstica], opombe, "Claude popravlja odstavek po opombi …")
 
     def z_izrazom(self, en) -> list[int]:
         """Odstavki, v katerih se pojavi izraz. Ročno popravljenih ne prevajamo znova."""
@@ -478,6 +692,7 @@ class PregledOkno(QMainWindow):
 
     def _vpisi(self):
         self._shrani_odstavek()
+        self._zapomni(None)
         self._zazeni(lambda _: self.delo.zapisi(self.spomin), self._vpisano, "Vpisujem popravke v dokument …")
 
     _zapri_po_vpisu = False

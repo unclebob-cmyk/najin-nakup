@@ -24,28 +24,33 @@ Starejše datoteke .doc in .ppt najprej odpri v Wordu ali PowerPointu in jih shr
 | | Z naročnino, brez doplačila | S ključem, plačilo po porabi |
 |---|---|---|
 | Kaj potrebuješ | naročnino Pro, Max, Ultra ali Team | račun na [platform.claude.com](https://platform.claude.com/settings/keys) z dobroimetjem |
-| Kako povežeš | Kopiraj ukaz iz programa in ga prilepi v Windows PowerShell. Namesti Claude Code in odpre prijavo v brskalniku. | V program prilepi ključ. |
+| Kako povežeš | Klikni **Kopiraj in odpri**, v oknu PowerShell pritisni Ctrl + V in Enter. Ukaz namesti Claude Code in odpre prijavo v brskalniku. Ko se vrneš v program, povezavo preveri sam. | V program prilepi ključ. |
 | Omejitev | Šteje se v isto omejitev kot pogovori s Claudom. Ko jo dosežeš, program pove, kdaj lahko nadaljuješ. | Kolikor je dobroimetja. |
 
 Brezplačni račun Claude ne zadošča. Naročniki Max, Ultra in Team lahko vsak mesec prevzamejo tudi [brezplačno dobroimetje za ključ](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans).
 
 ## Uporaba
 
-Ob levem robu izbiraš med štirimi stranmi, pod njimi pa vidiš, ali je program povezan s Claudom. Barve sledijo svetli ali temni temi sistema.
+Ob levem robu izbiraš med štirimi stranmi, pod njimi pa vidiš, ali je program povezan s Claudom.
 
 **Dokumenti**
 
-1. Datoteke ali celo mapo povleci kamor koli v okno, izberi področje in klikni **Prevedi**. Če plačuješ po porabi, pred tem vidiš oceno stroška.
+1. Datoteke ali celo mapo povleci kamor koli v okno, izberi področje in klikni **Prevedi**. Če plačuješ po porabi, pred tem vidiš oceno stroška. Okno lahko med prevajanjem pomanjšaš; ko je prevod končan, te Windows obvesti.
 2. Prevod se shrani ob izvirnik z dodatkom »(slovensko)«. Izvirnik ostane nespremenjen. Zelo dolgo ime datoteke se skrajša, ker ga Windows sicer ne bi sprejel.
-3. **Preglej in popravi** odpre okno z izvirnikom in prevodom drug ob drugem. Odstavki, ki jih je program označil (glej [Kako program preverja prevod](#kako-program-preverja-prevod)), so zbrani pod **Za preverjanje**. Besedilo popraviš kar v oknu, odstavek lahko pustiš prevesti drugače (npr. »krajše povedi«) ali zamenjaš izraz v celem dokumentu. Z **Vpiši popravke v dokument** se popravki zapišejo v prevedeno datoteko.
+3. **Odpri** odpre prevedeno datoteko, **Preglej** pa okno s seznamom odstavkov ter izvirnikom in prevodom drug ob drugem. Odstavki, ki jih je program označil (glej [Kako program preverja prevod](#kako-program-preverja-prevod)), so zbrani pod **Za preverjanje**. Opomba je nad besedilom, mesta, ki jih omenja, so obarvana. Prevod popraviš kar v oknu, odstavek lahko pustiš prevesti drugače (npr. »krajše povedi«) ali zamenjaš izraz v celem dokumentu.
+4. Z **Vpiši popravke v dokument** se popravki zapišejo v prevedeno datoteko.
 
-Prevedeni dokumenti ostanejo na seznamu tudi po zaprtju programa. Če pred prevodom želiš potrditi strokovne izraze, vklopi **Pred prevodom mi pokaži strokovne izraze**.
+Zadnji popravek, potrditev ali nov prevod odstavka v oknu za pregled lahko razveljaviš, prav tako odstranitev dokumenta s seznama in izbris izraza.
+
+Prevedeni dokumenti ostanejo na seznamu tudi po zaprtju programa; ko jih je več, lahko iščeš po imenu. Če pred prevodom želiš potrditi strokovne izraze, vklopi **Prej mi pokaži izraze**.
+
+Bližnjice: Ctrl + 1 do 4 menja strani, Ctrl + F išče, Ctrl + Enter prevede krajše besedilo ali potrdi odstavek, Alt + ↑ in ↓ menja odstavke.
 
 **Krajše besedilo:** prevod krajšega besedila, ki ga prilepiš, na primer povzetka ali vprašanja iz vprašalnika.
 
 **Strokovni izrazi:** vgrajeni izrazi za psihologijo in tvoj slovarček. Če izraz v tabeli popraviš, se shrani v tvoj slovarček in ima od takrat prednost. Seznam lahko uvoziš iz Excela (shranjen kot CSV).
 
-**Nastavitve:** povezava s Claudom, model, dodatna navodila za prevod, mapa za prevode.
+**Nastavitve:** povezava s Claudom, model, dodatna navodila za prevod, mapa za prevode, svetel ali temen videz ter velikost besedila in gumbov.
 
 Če se prevajanje prekine, klikni **Prevedi** še enkrat. Že prevedeni odstavki so shranjeni in se ne prevajajo znova.
 
@@ -63,7 +68,7 @@ Seznam literature ostane v izvirniku. Prevedeno ime ali postavka vprašalnika ni
 
 **Sam, brez dodatnih stroškov:** ali so v prevodu vse številke, ali je besedilo v slovenščini in ni sumljivo kratko, ali so ostale slike in opombe ter ali so uporabljeni izrazi iz slovarčka in z vgrajenega seznama (v katerem koli sklonu).
 
-**Drugi pregled pomena:** Claude v ločenem klicu prevod primerja z izvirnikom in označi spremenjen pomen, izpuščeno zanikanje, obrnjeno smer povezave, izpuščen ali dodan podatek, preveč gotovo trditev in dvomljiv izraz. K opombi napiše razlago in predlog; z **Popravi po opombi** odstavek prevede znova. Besedila ne spreminja sam. Pregled izklopiš pred prevodom, za starejši prevod pa ga zaženeš v oknu za pregled pod **Več → Preveri pomen celega prevoda**.
+**Drugi pregled pomena:** Claude v ločenem klicu prevod primerja z izvirnikom in označi spremenjen pomen, izpuščeno zanikanje, obrnjeno smer povezave, izpuščen ali dodan podatek, preveč gotovo trditev in dvomljiv izraz. K opombi napiše razlago in predlog; z **Popravi po opombi** odstavek prevede znova. Besedila ne spreminja sam. Pregled izklopiš pred prevodom (**Po prevodu preveri pomen**), za starejši prevod pa ga zaženeš v oknu za pregled: klikni gumb s tremi pikami in **Preveri pomen celega prevoda**.
 
 Odstavek brez oznake ni nujno pravilen: tudi drugi pregled dela isti model in lahko kaj spregleda. Skeniranih strani in ročno popravljenih odstavkov ne zajema.
 

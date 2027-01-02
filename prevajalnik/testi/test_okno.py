@@ -50,16 +50,20 @@ def test_prevod_ostane_na_seznamu_po_ponovnem_zagonu(o, tmp_path):
     drugo = gui.Okno(o.motor)
     assert [k.pot.name for k in drugo.kartice] == ["a.docx", "b.docx"] and all(k.stanje == "koncano" for k in drugo.kartice)
     drugo._odstrani(drugo.kartice[0])
-    assert (tmp_path / "a (slovensko).docx").exists() and len(gui.Okno(o.motor).kartice) == 1
+    assert [k.pot.name for k in drugo.kartice] == ["b.docx"] and len(gui.Okno(o.motor).kartice) == 2       # dokler lahko razveljaviš, ostane v spominu
+    drugo.obvestilo.gumb.click()
+    assert [k.pot.name for k in drugo.kartice] == ["a.docx", "b.docx"]
+    drugo._odstrani(drugo.kartice[0])
     drugo.close()
+    assert (tmp_path / "a (slovensko).docx").exists() and [k.pot.name for k in gui.Okno(o.motor).kartice] == ["b.docx"]
 
 
 def test_pregled_popravi_in_vpise(o, tmp_path):
     o.prevedi = lambda t: {"Anxiety was high in 12 cases.": "Tesnoba je bila visoka."}.get(t, "Anksioznost je opisana.")
     o.prevedi_datoteke(word(tmp_path / "a.docx", "Introduction", "Anxiety was high in 12 cases.", "Anxiety is described."))
     k = o.okno.kartice[0]
-    assert k.nalepka.text() == "za preverjanje: 1"
-    k.preglej.emit(k)
+    assert k.nalepka.text() == "1 za preverjanje"
+    k.nalepka.click()
     p = o.okno.pregledi[k.id_dela]
     assert p.katere.currentData() == "oznacene" and p.filter.rowCount() == 1 and "12" in p.opozorilo.text()      # začne pri označenih
     p.prevod.setPlainText("Anksioznost je bila visoka v 12 primerih.")
@@ -98,10 +102,14 @@ def test_urejevalnik_ohrani_oznake(o, besedilo):
 
 def test_besedilo(o):
     o.okno.angleski.setPlainText("The patients improved.")
-    assert o.okno.prevedi_besedilo.isEnabled() and not o.okno.kopiraj.isEnabled()
+    assert o.okno.prevedi_besedilo.isEnabled() and o.okno.kopiraj.isHidden() and o.okno.besed.text() == "Besed: 3"
     o.okno._prevedi_besedilo()
     o.pocakaj(lambda: not o.okno.besedilno)
-    assert "patients" not in o.okno.slovenski.toPlainText() and o.okno.stanje_besedila.text() == "Brez doplačila." and o.okno.kopiraj.isEnabled()
+    assert "patients" not in o.okno.slovenski.toPlainText() and o.okno.stanje_besedila.text() == "Brez doplačila" and not o.okno.kopiraj.isHidden()
+    o.okno.pocisti_besedilo.click()
+    assert o.okno.angleski.toPlainText() == o.okno.slovenski.toPlainText() == "" and o.okno.pocisti_besedilo.isHidden()
+    o.okno.obvestilo.gumb.click()
+    assert o.okno.angleski.toPlainText() == "The patients improved." and o.okno.slovenski.toPlainText()
 
 
 def test_izrazi_popravek_vgrajenega(o):
@@ -115,6 +123,14 @@ def test_izrazi_popravek_vgrajenega(o):
     t.selectRow(v)
     o.okno._brisi_izraze()
     assert Slovarcek().izrazi == [] and t.item(najdi("resilience"), 2).text() == "preverjen"
+    o.okno.obvestilo.gumb.click()
+    assert Slovarcek().izrazi == [("resilience", "prožnost")] and "1" in o.okno.kateri.skupina.button(2).text()
+    o.okno.iskanje.clear()
+    o.okno.kateri.setCurrentIndex(2)
+    assert [t.izraz(v)[0] for v in range(t.rowCount()) if not t.isRowHidden(v)] == ["resilience"]
+    o.okno.kateri.setCurrentIndex(0)
+    t.selectRow(najdi("resilience"))
+    o.okno._brisi_izraze()
     stevilo = t.rowCount()
     o.okno.podrocja[0].setEditText("pravo")
     assert t.rowCount() == 0 < stevilo and o.okno.podrocja[1].podrocje() == o.okno.n["stroka"] == "pravo"
@@ -142,9 +158,9 @@ def test_drugi_pregled_v_oknu(o, tmp_path, monkeypatch):
     zelje = []
 
     def preglej(self, odseki, prej):
-        return [(x["id"], "smer", "Povezava je obrnjena.", "") for x in odseki if "group 1" in x["source"]]
+        return [(x["id"], "smer", 'Povezava med "anxiety" in "group 1" je obrnjena.', "") for x in odseki if "group 1" in x["source"]]
     monkeypatch.setattr(Motor, "preglej", preglej)
-    monkeypatch.setattr("prevajalnik.okno_pregled.QInputDialog.getText", lambda *a, text="": (zelje.append(text), (text, True))[1])
+    monkeypatch.setattr("prevajalnik.okno_pregled.QInputDialog.getText", lambda *a: (zelje.append(1), ("krajše", True))[1])
     o.okno.dodaj([word(tmp_path / "a.docx", "The sample shows anxiety in group 1.", "The sample shows anxiety in group 2.")])
     o.pocakaj(lambda: o.okno.kartice[0].stanje == "pripravljeno")
     assert o.okno.pregled.isChecked()
@@ -160,12 +176,20 @@ def test_drugi_pregled_v_oknu(o, tmp_path, monkeypatch):
     p._preveri_pomen()
     o.pocakaj(lambda: not p.opravilo)
     assert p.katere.currentData() == "oznacene" and p.filter.rowCount() == 1 and p.vrstica == 0
-    assert p.opozorilo.text() == "Drugi pregled (smer): Povezava je obrnjena." and p.drugace.text() == "Popravi po opombi …"
-    assert k.nalepka.text() == "za preverjanje: 1" and "pregledan" in k.opis.text()
+    assert p.opozorilo.text().startswith("Drugi pregled (smer): Povezava") and not p.po_opombi.isHidden()
+    assert [s.cursor.selectedText() for s in p.izvirnik.extraSelections()] == ["anxiety", "group 1"]
+    assert k.nalepka.text() == "1 za preverjanje" and "pregledan" in k.opis.text()
+    prej = p.delo.vrstice[0].prevod
+    o.prevedi = lambda t: "V skupini 1 je opisana anksioznost vzorca."
+    p.po_opombi.click()
+    o.pocakaj(lambda: not p.opravilo)
+    assert "je obrnjena" in o.motorji[-1].klici[0][2] and p.delo.vrstice[0].prevod == p.prevod.besedilo() != prej
+    assert not p.delo.vrstice[0].opozorila and p.delo.vrstice[0].popravljeno and p.po_opombi.isHidden()
+    p.razveljavi.click()
+    assert p.delo.vrstice[0].prevod == p.prevod.besedilo() == prej and p.delo.za_preverjanje == 1 and not p.delo.neshranjeno and p.razveljavi.isHidden()
     p._drugace()
     o.pocakaj(lambda: not p.opravilo)
-    assert zelje == ["Povezava je obrnjena."] and "Povezava je obrnjena." in o.motorji[-1].klici[0][2]
-    assert not p.delo.vrstice[0].opozorila and p.delo.vrstice[0].popravljeno and p.drugace.text() == "Prevedi drugače …"
+    assert zelje == [1] and "krajše" in o.motorji[-1].klici[0][2] and p.delo.vrstice[0].popravljeno
 
 
 def test_namig_pove_vir_in_druge_oblike(o):

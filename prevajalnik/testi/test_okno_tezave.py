@@ -1,16 +1,22 @@
 """Okno v neprijaznih okoliščinah: dolga imena, nedosegljiva mapa, potekla prijava, spuščanje datotek, ozko okno."""
 import errno
+import re
 import tempfile
+from types import SimpleNamespace
 
-from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+import docx
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QDragEnterEvent, QDropEvent
-from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox
+from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox, QPushButton
 
 from okolje import word
+from pomoc import Motor
 from prevajalnik import gui
 from prevajalnik.delavci import napaka_diska
 from prevajalnik.formati import PRIPIS, prosta_pot
-from prevajalnik.gradniki import Kartica, VnosNarocnine
+from prevajalnik.gradniki import Kartica, VnosNarocnine, se_priblizno
+from prevajalnik.okno_pregled import omenjeno
+from prevajalnik.shramba import Nastavitve
 from prevajalnik.videz import SVETLO, TEMNO, nastavi_barve
 from test_epub_txt_pdf import pdf
 
@@ -149,11 +155,153 @@ def test_gumbi_in_meniji_so_slovenski(o):
     assert all(b in meni for b in ("Kopiraj", "Prilepi", "Izreži", "Izberi vse")) and "Paste" not in meni
 
 
-def test_kopiranje_ukaza():
+def test_ukaz_se_kopira_in_powershell_se_odpre(monkeypatch):
     gui.pripravi_aplikacijo()
-    v = VnosNarocnine()
+    v, odprto = VnosNarocnine(), []
+    monkeypatch.setattr("prevajalnik.gradniki.os.startfile", odprto.append, raising=False)
     v._kopiraj()
-    assert "claude" in QApplication.clipboard().text() and v.kopiraj.text() == "Kopirano"
+    assert "claude" in QApplication.clipboard().text() and "powershell" in odprto[0].lower() and "Ctrl + V" in v.stanje.text() and v.caka
+    monkeypatch.delattr("prevajalnik.gradniki.os.startfile")
+    v._kopiraj()                                # okna ni mogoče odpreti: ukaz je vseeno kopiran
+    assert len(odprto) == 1 and "Ukaz je kopiran" in v.stanje.text()
+
+
+def vrnitev(okno):
+    QApplication.sendEvent(okno, QEvent(QEvent.WindowActivate))
+
+
+def test_povezavo_po_vrnitvi_preveri_sam(o, monkeypatch):
+    prijava, prasanj = [False], []
+    monkeypatch.setattr(Motor, "prijavljen", lambda m: (prasanj.append(1), prijava[0] or _ni_prijave())[1], raising=False)
+    monkeypatch.setattr(Motor, "preveri_kljuc", lambda m: None, raising=False)
+    okno = o.okno
+    okno.n["povezano"] = False
+    vrnitev(okno)
+    assert not prasanj                          # ukaza še ni kopiral, zato ga ne moti
+    okno.povezave[0].narocnina.caka = True
+    vrnitev(okno)
+    o.pocakaj(lambda: not okno.preverjanje.isRunning())
+    assert prasanj and not okno.n["povezano"] and "deluje" not in okno.povezave[0].narocnina.stanje.text()
+    prijava[0] = True
+    vrnitev(okno)
+    o.pocakaj(lambda: okno.n["povezano"])
+    assert not okno.povezave[0].narocnina.caka and okno.zacetek.isHidden()
+
+
+def _ni_prijave():
+    raise RuntimeError("Ni prijave.")
+
+
+def test_ocena_preostalega_casa():
+    gui.pripravi_aplikacijo()
+    assert [se_priblizno(s) for s in (20, 100, 600, 4000)] == ["še manj kot minuto", "še približno 2 min", "še približno 10 min", "še približno 1 h 7 min"]
+
+
+def test_konec_prevoda_pove_in_ponudi_dokument(o, tmp_path, monkeypatch):
+    odprto = []
+    monkeypatch.setattr("prevajalnik.gradniki.odpri_pot", odprto.append)
+    o.prevedi_datoteke(word(tmp_path / "a.docx", "Students report distress."))
+    assert o.okno.obvestilo.isVisible() and o.okno.obvestilo.napis.text() == "Prevod je končan." and "%" not in o.okno.windowTitle()
+    o.okno.obvestilo.gumb.click()
+    assert odprto == [tmp_path / "a (slovensko).docx"] and o.okno.obvestilo.isHidden()
+
+
+def test_iskanje_med_prevodi(o, tmp_path):
+    o.prevedi_datoteke(*[word(tmp_path / f"{ime}.docx", "Students report distress.") for ime in ("anxiety", "b", "c", "d", "e", "f", "g")])
+    assert o.okno.isci.isHidden()               # kratkega seznama ni treba iskati
+    o.prevedi_datoteke(word(tmp_path / "zadnji.docx", "Students report distress."))
+    assert not o.okno.isci.isHidden()
+    o.okno.isci.setText("ANX")
+    assert [k.pot.name for k in o.okno.kartice if not k.isHidden()] == ["anxiety.docx"] and o.okno.ni_zadetkov.isHidden()
+    o.okno.isci.setText("ničesar")
+    assert not o.okno.ni_zadetkov.isHidden()
+
+
+def test_tema_in_velikost_se_shranita(o):
+    app = QApplication.instance()
+    o.okno.zavihki.setCurrentIndex(3)
+    o.okno.tema.izberi("temna")
+    assert app.palette().window().color().name() == TEMNO["ozadje"] and Nastavitve()["tema"] == "temna"
+    o.okno.tema.izberi("svetla")
+    assert app.palette().window().color().name() == SVETLO["ozadje"]
+    o.okno.velikost.izberi(115)
+    assert Nastavitve()["velikost"] == 115
+
+
+def test_na_velikem_zaslonu_ostane_berljiv_stolpec(o, tmp_path):
+    o.prevedi_datoteke(word(tmp_path / "a.docx", "Students report distress."))
+    o.okno.resize(1920, 1040)
+    QApplication.processEvents()
+    k = o.okno.kartice[0]
+    assert k.width() <= 900 and abs(k.mapTo(o.okno, QPoint(0, 0)).x() - o.okno.zavihki.krmilo.width() - (o.okno.width() - o.okno.zavihki.krmilo.width() - k.width()) // 2) < 12
+
+
+def test_med_prevodom_so_nastavitve_dostopne(o):
+    o.okno.nit, o.okno.delavec = object(), SimpleNamespace(kartice=[])
+    o.okno._osvezi()
+    dela = o.okno.zavihki.strani.widget(3), o.okno.model.isEnabled(), o.okno.zaklenjeno.isHidden()
+    o.okno.nit = None
+    o.okno._osvezi()
+    assert dela[0].isEnabled() and dela[1:] == (False, False) and o.okno.tema.isEnabled()
+    assert o.okno.model.isEnabled() and o.okno.zaklenjeno.isHidden()
+
+
+def test_v_redu_lahko_razveljavis(o, tmp_path):
+    o.prevedi = lambda t: "Trideset udeležencev." if "30" in t else "Študenti so poročali o stiski."
+    o.prevedi_datoteke(word(tmp_path / "a.docx", "There were 30 participants.", "Students report distress.", "There were 30 participants."))
+    k = o.okno.kartice[0]
+    k.nalepka.click()
+    p = o.okno.pregledi[k.id_dela]
+    assert p.katere.currentData() == "oznacene" and [s.cursor.selectedText() for s in p.izvirnik.extraSelections()] == ["30"]
+    p.v_redu.click()                            # potrdi obe enaki mesti
+    assert p.delo.za_preverjanje == 0 and p.vsebina.currentIndex() == 1 and "so pregledani" in p.prazno_naslov.text() and k.nalepka.isHidden()
+    p.razveljavi.click()
+    assert p.delo.za_preverjanje == 2 and p.vsebina.currentIndex() == 0 and p.opozorilo.text() and not k.nalepka.isHidden() and p.razveljavi.isHidden()
+    p.katere.setCurrentIndex(0)
+    p.iskanje.setText("poročali")
+    assert p.filter.rowCount() == 1 and [s.cursor.selectedText() for s in p.prevod.extraSelections()] == ["poročali"]
+    p.iskanje.setText("ničesar")
+    assert p.vsebina.currentIndex() == 1 and "Ni zadetkov" in p.prazno_naslov.text()
+
+
+def test_nehoten_popravek_lahko_razveljavis(o, tmp_path):
+    o.prevedi_datoteke(word(tmp_path / "a.docx", "Students report distress.", "The sample was small."))
+    k = o.okno.kartice[0]
+    o.okno._preglej(k)
+    p = o.okno.pregledi[k.id_dela]
+    p._izberi(0)
+    prej = p.delo.vrstice[0].prevod
+    p.prevod.setPlainText("asdf")
+    p._premakni(1)
+    assert p.delo.vrstice[0].prevod == "asdf" and "shranjen" in p.sporocilo.text() and p.delo.neshranjeno
+    p.razveljavi.click()
+    assert p.vrstica == 0 and p.prevod.besedilo() == p.delo.vrstice[0].prevod == prej and not p.delo.neshranjeno and not p.vpisi.isEnabled()
+    o.prevedi_datoteke(word(tmp_path / "b.docx", "Students report distress."))
+    assert o.okno.spomin and "asdf" not in docx.Document(o.okno.kartice[-1].datoteke[0]).paragraphs[0].text     # popravka ni več niti v spominu
+
+
+def test_kaj_omenja_opomba():
+    en, sl = omenjeno(['Drugi pregled (smer): "anxiety" in »stres« nista isto. Predlog: »tesnoba«', "Preveri številke: 1.08, 30.",
+                       "Preveri izraz: za self-compassion je v stroki običajno »sočutje do sebe«."])
+    najde = lambda vzorci, t: [m[0] for m in re.finditer("|".join(vzorci), t, re.I)]
+    assert najde(en, "Anxiety, 130 and 30.5 or 30 (1.08) self-compassion") == ["Anxiety", "30", "1.08", "self-compassion"]
+    assert najde(sl, "stres in tesnoba") == ["stres"]
+
+
+def test_obe_okni_gresta_na_majhen_zaslon(o, tmp_path):
+    o.prevedi_datoteke(word(tmp_path / "a.docx", "There were 30 participants."))
+    o.okno._preglej(o.okno.kartice[0])
+    p = o.okno.pregledi[o.okno.kartice[0].id_dela]
+    for okno in (o.okno, p):
+        assert okno.minimumHeight() == 440 and okno.minimumWidth() <= 840
+        okno.resize(700 if okno is o.okno else 840, 440)        # zaslon v preizkusih je ožji
+        for stran in range(4 if okno is o.okno else 1):
+            o.okno.zavihki.setCurrentIndex(stran)
+            QApplication.processEvents()
+            for g in okno.findChildren(QPushButton):
+                if g.isVisible() and g.text() and g.objectName() != "krmilni":
+                    desno = g.mapTo(okno, QPoint(g.width(), 0)).x()
+                    assert g.width() >= g.sizeHint().width() and desno <= okno.width(), g.text()          # gumb in napis nista odrezana
 
 
 def test_po_ponovnem_zagonu_so_na_seznamu_vsi_prevodi(o, tmp_path):
