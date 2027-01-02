@@ -2,17 +2,22 @@
 import os
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 import docx
 import pymupdf
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication, QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog
 
+from pomoc import Motor
 from prevajalnik.odlozisce import DvojnoKopiranje
 from prevajalnik.okno_pregled import NovIzraz
+from prevajalnik.videz import BARVE, uporabi_temo
 from test_epub_txt_pdf import pdf
 
 PREVODI = {
@@ -220,6 +225,137 @@ def test_besedilo_iz_drugega_programa(okolje):
     assert okno.zavihki.currentIndex() == 1 and okno.slovenski.toPlainText() == "Odpornost je pomembna."
     okno.obvestilo.gumb.click()
     assert okno.angleski.toPlainText() == "Not translated yet."
+
+
+def test_novo_besedilo_se_ob_zgodovini_ne_izgubi(okolje):
+    okno = okolje.okno
+    prevedi_besedilo(okolje, "Resilience matters.")
+    okno.angleski.setPlainText("New text, not translated yet.")     # čez že prevedeno besedilo
+    okno._zgodovina_meni().actions()[0].trigger()
+    assert okno.angleski.toPlainText() == "Resilience matters."
+    okno.obvestilo.gumb.click()
+    assert okno.angleski.toPlainText() == "New text, not translated yet."
+    assert okno.spomin.besedila()[0][2:] == ("Resilience matters.", "Odpornost je pomembna.")
+
+
+def test_zelo_dolgo_besedilo_se_ne_prevede_samo(okolje):
+    okolje.okno.kopiranje.besedilo.emit("word " * 10000)
+    assert not okolje.okno.besedilno and "Klikni Prevedi" in okolje.okno.stanje_besedila.text()
+
+
+def test_nedeljivi_presledki_ostanejo(okolje):
+    PREVODI["It was 78%."] = "Bilo je 78\u00a0%."
+    prevedi_besedilo(okolje, "It was 78%.")
+    okolje.okno._kopiraj()
+    assert QGuiApplication.clipboard().text() == okolje.okno.spomin.besedila()[0][3] == PREVODI.pop("It was 78%.")
+
+
+def test_enter_izbere_moznost(okolje):
+    o, m = okolje, okolje.okno.moznosti_besedila
+    prevedi_besedilo(o, "Resilience matters.")
+    izberi(o.okno.slovenski, "Odpornost")
+    m.odpri()
+    o.pocakaj(lambda: m.seznam.gumbi)
+    QTest.keyClick(m.seznam.gumbi[0], Qt.Key_Return)
+    assert o.okno.slovenski.toPlainText() == "prožnost je pomembna."
+
+
+def test_ob_menjavi_teme_ostanejo_oznake_berljive(okolje, tmp_path):
+    p = odpri_pregled(okolje, tmp_path / "a.docx")
+    p.pokazi_vrstico(0)
+    okolje.okno._isci_povsod("resilience")
+    i = okolje.okno.iskanje_povsod
+    okolje.pocakaj(lambda: i.zadetki)
+    try:
+        for tema in ("temna", "svetla"):
+            uporabi_temo(okolje.app, tema)
+            okolje.app.processEvents()
+            assert BARVE["oznaceno"] in i.izpis.toHtml()
+            assert [s.format.background().color().name() for s in p.izvirnik.extraSelections()] == [BARVE["oznaceno"]]
+    finally:
+        uporabi_temo(okolje.app, "")
+
+
+def test_namig_ne_razsiri_stolpca(okolje):
+    okno = okolje.okno
+    okno.resize(1300, 800)
+    prevedi_besedilo(okolje, "Resilience matters.")
+    for sirina in (1300, 700):
+        okno.resize(sirina, 440)
+        okolje.app.processEvents()
+        assert abs(okno.angleski.width() - okno.slovenski.width()) < 4
+
+
+def test_zaprt_seznam_ne_caka_na_klic(okolje, monkeypatch):
+    """Klic, ki se ne odzove, ne sme ustaviti okna, njegov pozni odgovor pa ne sme spremeniti novega seznama."""
+    okno, m, sprosti = okolje.okno, okolje.okno.moznosti_besedila, threading.Event()
+    prevedi_besedilo(okolje, "Resilience matters.")
+    izberi(okno.slovenski, "Odpornost")
+    pravo = Motor.moznosti
+    monkeypatch.setattr(Motor, "moznosti", lambda *a: (sprosti.wait(20), pravo(*a))[1])
+    zacetek = time.monotonic()
+    m.odpri()
+    staro = m.opravilo
+    m.seznam.close()
+    assert m.opravilo is None and time.monotonic() - zacetek < 2
+    m.odpri()                                   # takoj spet mogoče
+    assert m.opravilo and m.seznam.isVisible()
+    sprosti.set()
+    okolje.pocakaj(lambda: m.seznam.gumbi)
+    assert staro.wait(5000) and okno.slovenski.toPlainText() == "Odpornost je pomembna."
+
+
+def test_izbira_ne_zamenja_drugega_odstavka(okolje, tmp_path):
+    p = odpri_pregled(okolje, tmp_path / "a.docx")
+    p.pokazi_vrstico(0)
+    izberi(p.prevod, "Odpornost")
+    p.moznosti.odpri()
+    okolje.pocakaj(lambda: p.moznosti.seznam.gumbi)
+    p.pokazi_vrstico(1)
+    prej = [v.prevod for v in p.delo.vrstice]
+    p.moznosti.seznam.gumbi[0].click()
+    assert [v.prevod for v in p.delo.vrstice] == prej and p.prevod.besedilo() == prej[1]
+
+
+IZHOD = """
+import sys, time
+sys.path[:0] = sys.argv[1:3]
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QMessageBox
+from pomoc import Motor
+from prevajalnik import gui
+import threading
+obstane = sys.argv[3] == "obstane"
+class Pocasen(Motor):
+    def prevedi(self, *a, **k):
+        time.sleep(60 if obstane else 1)
+        return super().prevedi(*a, **k)
+pravo = gui.Okno
+class Okno(pravo):
+    def __init__(self):
+        super().__init__(lambda preklic: Pocasen())
+        QTimer.singleShot(300, self.zacni)
+    def zacni(self):
+        self.angleski.setPlainText("Resilience matters.")
+        self._prevedi_besedilo()
+        if obstane:                 # čakanje na klic, ki se ne odzove, za preizkus skrajša
+            self.besedilno.wait = lambda ms, w=self.besedilno.wait: w(min(ms, 500))
+        QTimer.singleShot(200, self.close)
+gui.Okno = Okno
+izid = gui.zazeni([])
+print("običajen izhod", izid, flush=True)
+"""
+
+
+@pytest.mark.parametrize("kako", ["obicajno", "obstane"])
+def test_program_se_med_prevajanjem_zapre(tmp_path, kako):
+    """V svojem procesu, z zanko programa: po zaprtju okna se mora končati, tudi če se klic ne odzove."""
+    koren = Path(__file__).parent
+    (tmp_path / "izhod.py").write_text(IZHOD, encoding="utf-8")
+    p = subprocess.run([sys.executable, "-X", "faulthandler", str(tmp_path / "izhod.py"), str(koren.parent), str(koren), kako], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=45, env={**os.environ, "PREVAJALNIK_MAPA": str(tmp_path / "podatki"), "PYTHONIOENCODING": "utf-8"})
+    assert p.returncode == 0, p.stderr
+    assert ("običajen izhod 0" in p.stdout) == (kako == "obicajno")
 
 
 PRAVE_TIPKE = """

@@ -17,7 +17,7 @@ from .delo import PREGLED, Delo
 from .formati import ZAKLEP, NapakaDatoteke, prosta_pot
 from .formati.dvojno import dvojni_pdf
 from .gradniki import (
-    PRAZNA, Dvojica, Ikona, IkonaDatoteke, IkonskiGumb, Opomba, PoljeBesedila, Segmenti, Skrajsano, crta, dodaj_meni, gumb, nastavi_napis, napis, oba_pdf, odpri_pot, velikost_okna,
+    PRAZNA, Dvojica, Ikona, IkonaDatoteke, IkonskiGumb, Namig, Opomba, PoljeBesedila, Segmenti, Skrajsano, crta, dodaj_meni, gumb, nastavi_napis, napis, oba_pdf, odpri_pot, velikost_okna,
 )
 from .okno_moznosti import DrugeMoznosti
 from .pregled_word import izvozi, uvozi
@@ -308,7 +308,7 @@ class PregledOkno(QMainWindow):
         deljenje.setSizes([340, 840])
         v.addWidget(deljenje, 1)
         velikost_okna(self, 1180, 780, najmanj=(840, 440))
-        for tipke, kaj in (("Alt+Up", lambda: self._premakni(-1)), ("Alt+Down", lambda: self._premakni(1)), ("Ctrl+Return", self._v_redu), ("Ctrl+F", self.iskanje.setFocus)):
+        for tipke, kaj in (("Alt+Up", lambda: self._premakni(-1)), ("Alt+Down", lambda: self._premakni(1)), ("Ctrl+Return", self._v_redu), ("Ctrl+F", self.iskanje.setFocus), ("Ctrl+Shift+F", self._isci_povsod)):
             QShortcut(QKeySequence(tipke), self).activated.connect(kaj)
 
         if delo.za_preverjanje:
@@ -343,7 +343,7 @@ class PregledOkno(QMainWindow):
 
     def _seznam(self):
         stolpec = QFrame(objectName="stolpec")
-        stolpec.setMinimumWidth(320)
+        stolpec.setMinimumWidth(290)
         v = QVBoxLayout(stolpec)
         v.setContentsMargins(0, 12, 0, 0)
         v.setSpacing(10)
@@ -403,8 +403,7 @@ class PregledOkno(QMainWindow):
             stolpec = QVBoxLayout()
             glava = QHBoxLayout()
             glava.addWidget(napis(oznaka, "krepko", False))
-            glava.addWidget(napis(namig, "tiho", False))
-            glava.addStretch()
+            glava.addWidget(Namig(namig), 1)
             stolpec.addLayout(glava)
             stolpec.addWidget(polje, 1)
             stolpca.append(stolpec)

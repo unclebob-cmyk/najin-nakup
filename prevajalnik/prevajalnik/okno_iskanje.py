@@ -4,7 +4,7 @@ from __future__ import annotations
 import html
 import re
 
-from PySide6.QtCore import QTimer, Signal
+from PySide6.QtCore import QEvent, QTimer, Signal
 from PySide6.QtWidgets import QDialog, QLineEdit, QTextBrowser, QVBoxLayout
 
 from .delavci import Opravilo
@@ -38,7 +38,7 @@ class IskanjeOkno(QDialog):
     def __init__(self, stars, spomin):
         super().__init__(stars)
         self.setWindowTitle("Išči v prevodih")
-        self.spomin, self.opravilo, self.zadetki, self._caka = spomin, None, [], None
+        self.spomin, self.opravilo, self.zadetki, self.izraz, self._caka = spomin, None, [], "", None
         velikost_okna(self, 860, 640, najmanj=(520, 360))
         v = QVBoxLayout(self)
         v.setContentsMargins(24, 20, 24, 20)
@@ -61,6 +61,13 @@ class IskanjeOkno(QDialog):
         self.ura.timeout.connect(self._isci)
         self.polje.textChanged.connect(lambda _: self.ura.start())
         self._pokazi("")
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        if e.type() == QEvent.PaletteChange and getattr(self, "zadetki", None):       # barve so zapisane v izpisu
+            kje = self.izpis.verticalScrollBar().value()
+            self._pokazi(self.izraz)
+            self.izpis.verticalScrollBar().setValue(kje)
 
     def isci(self, izraz: str):
         self.show()
@@ -91,8 +98,8 @@ class IskanjeOkno(QDialog):
         if self._caka is not None:
             self._caka = None
             return self._isci()
-        izraz, self.zadetki = izid
-        self._pokazi(izraz, napaka)
+        self.izraz, self.zadetki = izid
+        self._pokazi(self.izraz, napaka)
 
     def _pokazi(self, izraz: str, napaka=""):
         if napaka or not izraz:

@@ -4,6 +4,7 @@ from __future__ import annotations
 import errno
 import logging
 import threading
+import time
 from types import SimpleNamespace
 
 from PySide6.QtCore import QObject, QThread, Signal
@@ -110,6 +111,15 @@ class Delavec(QObject):
         self.konec.emit()
 
 
+_opuscena: list[Opravilo] = []
+
+
+def nedokoncana(cakaj_ms: int) -> bool:
+    """Ob izhodu iz programa: ali po čakanju še teče katero od opuščenih opravil."""
+    konec = time.monotonic() + cakaj_ms / 1000
+    return any([not o.wait(max(0, int(1000 * (konec - time.monotonic())))) for o in _opuscena])
+
+
 class Opravilo(QThread):
     """Ena krajša naloga v ozadju: delo(preklic). Na signala poveži metode okna, ne funkcij lambda, ker bi te tekle v napačni niti."""
     uspeh = Signal(object)
@@ -118,6 +128,12 @@ class Opravilo(QThread):
     def __init__(self, delo, stars=None):
         super().__init__(stars)
         self.delo, self.preklic = delo, threading.Event()
+
+    def opusti(self):
+        """Prekine delo, okno pa nanj ne čaka: če internet zastane, lahko klic traja še minute. Dokler teče, ga ne smemo uničiti."""
+        self.preklic.set()
+        self.setParent(None)
+        _opuscena[:] = [o for o in _opuscena if not o.isFinished()] + [self]
 
     def run(self):
         try:

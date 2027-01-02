@@ -49,6 +49,7 @@ class SeznamMoznosti(QFrame):
         for m in moznosti:
             g = QPushButton(objectName="moznost")
             g.setAccessibleName(f"{m.besede}. {m.razlaga}")
+            g.setAutoDefault(True)                      # da izbere tudi tipka Enter
             v = QVBoxLayout(g)
             v.setContentsMargins(9, 6, 9, 7)
             v.setSpacing(1)
@@ -149,7 +150,7 @@ class DrugeMoznosti(QObject):
         if a == b or not self._mogoce(a, b) or not (delo := self.poisci(a, b)):
             return
         self.ura.stop()
-        self.izbor = a, b
+        self.izbor, self.besedilo = (a, b), self.polje.toPlainText()
         self.opravilo = Opravilo(delo, self)
         self.opravilo.uspeh.connect(self._najdeno)
         self.opravilo.neuspeh.connect(self._napaka)
@@ -165,38 +166,41 @@ class DrugeMoznosti(QObject):
         nad, pod = (self.polje.viewport().mapToGlobal(QPoint(x, y)) for y in (vrh - 4 - visina, dno + 5))
         self.seznam.move(max(zaslon.left(), min(pod.x(), zaslon.right() - SIRINA)), pod.y() if pod.y() + visina <= zaslon.bottom() else max(zaslon.top(), nad.y()))
 
-    def _koncaj(self):
+    def _koncaj(self) -> bool:
+        """False, če je to odgovor opravila, ki ga je zaprt seznam že prekinil."""
+        if not self.opravilo or self.sender() is not self.opravilo:
+            return False
         self.opravilo.wait()
         self.opravilo.deleteLater()
         self.opravilo = None
+        return True
 
     def _najdeno(self, izid):
-        self._koncaj()
-        self.poved, moznosti, cena = izid
-        if cena:
-            self.cena.emit(cena)
-        if self.seznam.isVisible():
+        if self._koncaj():
+            self.poved, moznosti, cena = izid
+            if cena:
+                self.cena.emit(cena)
             self.seznam.napolni(moznosti)
             self._postavi()
 
     def _napaka(self, besedilo):
-        self._koncaj()
-        if self.seznam.isVisible():
+        if self._koncaj():
             self.seznam.povej(besedilo, True)
             self._postavi()
 
     def _prekini(self):
         if self.opravilo:
-            self.opravilo.preklic.set()
+            self.opravilo.opusti()
+            self.opravilo = None
 
     def _zamenjaj(self, moznost):
-        prej = self.polje.toPlainText()[slice(*self.izbor)]
+        if self.polje.toPlainText() != self.besedilo:       # medtem je v polju že drug odstavek
+            return
+        prej = self.besedilo[slice(*self.izbor)]
         self.polje.zamenjaj(*self.poved, moznost.poved)
         self.zamenjano.emit(prej, moznost)
 
     def zapri(self):
-        """Pred zaprtjem okna počaka, da se klic v ozadju konča."""
+        self.ura.stop()
         self.seznam.close()
-        if self.opravilo:
-            self.opravilo.preklic.set()
-            self.opravilo.wait(15000)
+        self._prekini()

@@ -107,9 +107,9 @@ def izvozi(delo: Delo, pot: Path, spomin: Spomin):
         if v.mesto != mesto and v.mesto:
             tbl.append(_vrstica(_celica(sum(SIRINE), _ravno(v.mesto), "sl-SI", krepko=True, ozadje="F3F6F5", cez=4)))
         mesto = v.mesto
-        zapisano[n] = _ravno(za_branje(v.prevod or ""))
+        zapisano[n] = [_ravno(za_branje(v.prevod or ""))]
         tbl.append(_vrstica(_celica(SIRINE[0], str(n + 1), "sl-SI", barva="707070"), _celica(SIRINE[1], _ravno(za_branje(v.izvirnik)), "en-US"),
-                            _celica(SIRINE[2], zapisano[n], "sl-SI"),
+                            _celica(SIRINE[2], zapisano[n][0], "sl-SI"),
                             _celica(SIRINE[3], _ravno(" ".join(dict.fromkeys(v.opozorila))), "sl-SI", ozadje="FDF4E3" if v.opozorila else "")))
     try:
         d.save(pot)
@@ -149,20 +149,32 @@ def uvozi(delo: Delo, pot: Path, spomin: Spomin) -> Uvoz:
     oznaka = re.search(OZNAKA.strip() + r"\s*([0-9a-f]{8})", " ".join(p.text for p in dok.paragraphs))
     if not oznaka or not (zapisano := delo.izvozi.get(oznaka[1])):
         raise NapakaDatoteke("To ni datoteka za pregled tega prevoda. Izberi tisto, ki jo je program shranil z ukazom »Shrani za pregled v Wordu«.")
-    komentarji, novi, pripombe, preskocene = _komentarji(dok), {}, {}, []
+    komentarji, novi, besedila, pripombe, preskocene, vrste = _komentarji(dok), {}, {}, {}, [], {}
     for tr in dok.element.body.iter(qn("w:tr")):
         celice = tr.findall(qn("w:tc"))
         st = _besedilo(celice[0]) if len(celice) >= 3 else ""
         if not st.isdecimal() or (n := int(st) - 1) not in zapisano or tr.find(f"{qn('w:trPr')}/{qn('w:del')}") is not None:
             continue
-        v, novo = delo.vrstice[n], _besedilo(celice[2])
+        vrste[n] = tr, _besedilo(celice[2])
+    # Ista datoteka, popravljena naprej, že vsebuje prejšnje popravke. Kopija, ki jo je pregledal nekdo drug, jih nima in jih ne sme povoziti.
+    uvozene = [(novo, zapisano[n]) for n, (_, novo) in vrste.items() if len(zapisano[n]) > 1]
+    isto_ime = delo.uvozeno.get(oznaka[1]) == str(pot)
+    ista = isto_ime or sum(novo in z[1:] for novo, z in uvozene) > sum(novo == z[0] for novo, z in uvozene)
+    for n, (tr, novo) in vrste.items():
+        v = delo.vrstice[n]
         zdaj = _ravno(za_branje(v.prevod or ""))
-        if novo and novo != zapisano[n] and novo != zdaj:
-            if zdaj == zapisano[n]:
-                novi[n] = prenesi_oznake(v.prevod or "", novo)
-            else:
+        iz_uvoza = zdaj in zapisano[n][1:]
+        if novo and novo != zdaj:
+            if novo != zapisano[n][0] and (zdaj == zapisano[n][0] or ista and iz_uvoza):
+                novi[n], besedila[n] = prenesi_oznake(v.prevod or "", novo), novo
+            elif novo not in zapisano[n] or isto_ime and iz_uvoza:       # sprememba v obeh; če se je odstavek spremenil samo v programu, ni kaj uvoziti
                 preskocene.append(n)
         opombe = [PRIPOMBA + k for r in tr.iter(qn("w:commentReference")) if (k := komentarji.get(r.get(qn("w:id"))))]
         if opombe := [o for o in opombe if o not in v.opozorila]:
             pripombe[n] = opombe
-    return Uvoz(delo.popravi_vec(novi, spomin, pripombe), sorted(pripombe), preskocene)
+    spremenjene = delo.popravi_vec(novi, spomin, pripombe)
+    for n in novi:                              # da lahko isto datoteko popravljaš naprej in jo uvoziš še enkrat
+        zapisano[n][1:] = [_ravno(za_branje(delo.vrstice[n].prevod)), besedila[n]]
+    delo.uvozeno[oznaka[1]] = str(pot)
+    delo.shrani(spomin)
+    return Uvoz(spremenjene, sorted(pripombe), preskocene)

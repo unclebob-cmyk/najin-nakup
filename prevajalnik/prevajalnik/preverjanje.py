@@ -84,6 +84,8 @@ PRIMERJAVE = re.compile("[<>≤≥]")
 # Samo tam, kjer gre gotovo za decimalko: .05, za znakom = ali < in pred enoto. »2.1« je lahko tudi poglavje, 1.204 pa tisočica.
 PIKA = re.compile(r"(?<![\w.,/])0?\.\d+(?![\w./])|(?<=[=<>≤≥≈±])\s?[-−–]?\d+\.(?!\d{3}(?!\d))\d+(?![\w./])"
                   r"|(?<![\w.,/])\d+\.(?!\d{3}(?!\d))\d+(?=\s?%|\s(?:let|mesec|ted[ne]n|dni|dnev|ur[aeio]?\b|minut|sekund|točk|odstot))")
+# »scores > 10« je lahko tudi »rezultat nad 10«
+BESEDE_PRIMERJAV = ((">≥", re.compile(r"\b(?:nad|več|vsaj|najmanj|večj|viš|preseg)", re.I)), ("<≤", re.compile(r"\b(?:pod|manj|največ|manjš|niž)", re.I)))
 DVOJNA = re.compile(r"(?<![\w-])([^\W\d_]{2,})\s+\1(?![\w-])", re.I)
 # (Beck, 1976), (Hayes & Strosahl, 2004; Linehan, 1993) in Smith et al. – samo priimki, ne imena ustanov iz več besed
 PRIIMEK = r"[A-ZÀ-Ž][a-zà-ž'’]+(?:[-‐][A-ZÀ-Ž][a-zà-ž]+)?"
@@ -98,7 +100,7 @@ def opozorila_o_zapisu(izvirnik: str, prevod: str) -> list[str]:
         return []
     opozorila = []
     prej, zdaj = Counter(PRIMERJAVE.findall(en)), Counter(PRIMERJAVE.findall(sl))
-    if prej != zdaj:
+    if zdaj - prej or any(len(z_besedo.findall(sl)) < sum((prej - zdaj)[z] for z in znaki) for znaki, z_besedo in BESEDE_PRIMERJAV):
         opozorila.append(f"Preveri znake za primerjavo: v izvirniku {' '.join(prej.elements()) or 'jih ni'}, v prevodu {' '.join(zdaj.elements()) or 'jih ni'}.")
     if pike := list(dict.fromkeys(m.strip() for m in PIKA.findall(sl) if m.strip() in en)):
         opozorila.append(f"Decimalna pika namesto vejice: {', '.join(pike[:3])}.")
@@ -106,7 +108,7 @@ def opozorila_o_zapisu(izvirnik: str, prevod: str) -> list[str]:
     if manjka:
         opozorila.append(f"Preveri navedbo vira: v prevodu ni {', '.join(manjka[:3])}.")
     v_izvirniku = {m[1].lower() for m in DVOJNA.finditer(en)}
-    if dvojne := [m[0] for m in DVOJNA.finditer(sl) if m[1].lower() not in v_izvirniku]:
+    if dvojne := [m[0] for m in DVOJNA.finditer(sl) if m[1].lower() not in v_izvirniku | {"je"}]:        # »ko je je bilo strah« je prav
         opozorila.append(f"Podvojena beseda: {dvojne[0]}.")
     if en.count("(") == en.count(")") and sl.count("(") != sl.count(")"):
         opozorila.append("V prevodu manjka oklepaj ali zaklepaj.")

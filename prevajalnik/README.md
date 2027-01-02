@@ -43,7 +43,7 @@ Ob levem robu izbiraš med štirimi stranmi, pod njimi pa vidiš, ali je program
 
 V oknu za pregled so pod gumbom s tremi pikami še:
 
-- **Shrani za pregled v Wordu** in **Uvozi popravke iz Worda**: dobiš Wordovo tabelo z izvirnikom in prevodom, ki jo popraviš sam ali jo pošlješ lektorju ali sodelavcu. Popravki se vrnejo v program, tudi če so narejeni s sledenjem spremembam, Wordovi komentarji pa postanejo opombe pod **Za preverjanje**. Odstavkov, ki si jih medtem spreminjal v programu, uvoz ne prepiše.
+- **Shrani za pregled v Wordu** in **Uvozi popravke iz Worda**: dobiš Wordovo tabelo z izvirnikom in prevodom, ki jo popraviš ali pošlješ v lekturo. Popravki se vrnejo v program, tudi če so narejeni s sledenjem spremembam, Wordovi komentarji pa postanejo opombe pod **Za preverjanje**. Isto datoteko lahko popravljaš naprej in jo uvoziš še enkrat. Če jo pregleda več ljudi, uvozi vsako kopijo posebej: popravki iz prve ostanejo, program pa pove, koliko odstavkov je spremenjenih v obeh. Odstavkov, ki so bili medtem spremenjeni v programu, uvoz ne prepiše.
 - **Shrani PDF z obema jezikoma** (pri PDF): izvirna in prevedena stran sta druga ob drugi.
 - **Išči v vseh prevodih**: kako je bil izraz preveden v drugih dokumentih.
 
@@ -53,7 +53,7 @@ Prevedeni dokumenti ostanejo na seznamu tudi po zaprtju programa; ko jih je več
 
 Bližnjice: Ctrl + 1 do 4 menja strani, Ctrl + F išče, Ctrl + Shift + F išče po vseh prevodih, Ctrl + D pokaže druge možnosti, Ctrl + Enter prevede krajše besedilo ali potrdi odstavek, Alt + ↑ in ↓ menja odstavke.
 
-**Krajše besedilo:** prevod krajšega besedila, ki ga prilepiš, na primer povzetka ali vprašanja iz vprašalnika. Tudi tu lahko izbereš besedo in pogledaš druge možnosti. Zadnjih 100 besedil je shranjenih, zadnjih 15 pa je pod gumbom **Zgodovina**. Če vklopiš **Prevedi tudi z dvojnim Ctrl + C v drugih programih**, v brskalniku, Wordu ali pregledovalniku PDF izbereš besedilo in dvakrat zapored pritisneš C, ko držiš Ctrl; program se pokaže in besedilo prevede. Biti mora odprt, lahko je pomanjšan.
+**Krajše besedilo:** prevod krajšega besedila, ki ga prilepiš, na primer povzetka ali vprašanja iz vprašalnika. Tudi tu lahko izbereš besedo in pogledaš druge možnosti. Zadnjih 100 besedil je shranjenih, zadnjih 15 pa je pod gumbom **Zgodovina**. Če vklopiš **Prevedi tudi z dvojnim Ctrl + C v drugih programih**, v brskalniku, Wordu ali pregledovalniku PDF izbereš besedilo in dvakrat zapored pritisneš C, ko držiš Ctrl; program se pokaže in besedilo prevede. Biti mora odprt, lahko je pomanjšan. Besedilo, daljše od približno 7 strani, samo prilepi, da po pomoti ne porabi naročnine; za prevod klikni **Prevedi**.
 
 **Strokovni izrazi:** vgrajeni izrazi za psihologijo in tvoj slovarček. Če izraz v tabeli popraviš, se shrani v tvoj slovarček in ima od takrat prednost. Seznam lahko uvoziš iz Excela (shranjen kot CSV). **Išči v prevodih** pokaže, kako je bil izraz preveden v vseh dosedanjih dokumentih in krajših besedilih; slovensko besedo najde v vseh sklonih. Klik na ime dokumenta odpre odstavek v oknu za pregled.
 

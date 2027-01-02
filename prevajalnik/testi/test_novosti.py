@@ -10,7 +10,7 @@ from docx.oxml.ns import nsdecls, qn
 
 from pomoc import Motor
 from prevajalnik.claude import Moznost
-from prevajalnik.delo import Delo
+from prevajalnik.delo import Delo, Vrstica
 from prevajalnik.formati import NapakaDatoteke
 from prevajalnik.formati.dvojno import dvojni_pdf
 from prevajalnik.iskanje import KRAJSE_BESEDILO, poisci
@@ -80,6 +80,8 @@ def test_opozorila_o_zapisu(en, sl, del_opozorila):
     ("See Section 2.1 (World Health Organization [WHO], 2020).", "Glej poglavje 2.1 (Svetovna zdravstvena organizacija [WHO], 2020)."),
     ("Data were collected twice (May, 2019).", "Podatki so bili zbrani dvakrat (maj 2019)."),
     ("Table 2.1 shows that 21.4% agreed.", "V tabeli 2.1 vidimo, da se je strinjalo 21,4 % udeležencev."),
+    ("Scores > 10 indicate risk.", "Rezultat nad 10 pomeni tveganje."),
+    ("When she was afraid, he left.", "Ko je je bilo strah, je odšel."),
     ("Options: a) yes, b) no.", "Možnosti: a) da, b) ne."),
 ])
 def test_zapis_brez_laznih_opozoril(en, sl):
@@ -211,3 +213,59 @@ def test_uvoz_druge_datoteke(delo, tmp_path):
     for pot, del_napake in ((tmp_path / "a.docx", "ni datoteka za pregled"), (tmp_path / "ni.docx", "ni mogoče prebrati")):
         with pytest.raises(NapakaDatoteke, match=del_napake):
             uvozi(d, pot, spomin)
+
+
+def test_isto_datoteko_lahko_uvozis_veckrat(delo, tmp_path):
+    d, spomin = delo
+    pot = tmp_path / "pregled.docx"
+    izvozi(d, pot, spomin)
+
+    def popravi_v_wordu(besedilo):
+        w = docx.Document(pot)
+        next(v for v in w.tables[0].rows if v.cells[1].text == "Results").cells[2].text = besedilo
+        w.save(pot)
+        return uvozi(Delo.nalozi(spomin, d.id), pot, spomin)
+    for besedilo in ("Izsledki", "Izsledki raziskave"):
+        uvoz = popravi_v_wordu(besedilo)
+        assert uvoz.spremenjene == [2, 3] and not uvoz.preskocene
+        assert Delo.nalozi(spomin, d.id).vrstice[2].prevod == besedilo
+    assert popravi_v_wordu("Rezultati").preskocene == [2]                   # nazaj na besedilo ob izvozu: pove, a ne prepiše
+    Delo.nalozi(spomin, d.id).popravi(2, "Ugotovitve", spomin)
+    assert not popravi_v_wordu("Izsledki raziskave").preskocene             # spremenjeno samo v programu
+    assert popravi_v_wordu("Novo").preskocene == [2]                        # spremenjeno v obeh
+
+
+def test_kopiji_dveh_pregledovalcev_se_ne_povozita(tmp_path):
+    spomin = Spomin(tmp_path / "spomin.db")
+    d = Delo(tmp_path / "a.docx", [tmp_path / "b.docx"], [Vrstica(f"Text {i}", f"Besedilo {i}") for i in range(5)])
+    d.shrani(spomin)
+    izvozi(d, tmp_path / "pregled.docx", spomin)
+
+    def kopija(ime, popravki, iz="pregled.docx"):
+        w = docx.Document(tmp_path / iz)
+        for v in w.tables[0].rows[1:]:
+            v.cells[2].text = popravki.get(v.cells[0].text, v.cells[2].text)
+        w.save(tmp_path / ime)
+        return uvozi(d, tmp_path / ime, spomin)
+    assert kopija("ana.docx", {"1": "Ana 1", "2": "Ana 2", "3": "Ana 3"}).spremenjene == [0, 1, 2]
+    druga = kopija("bor.docx", {"3": "Bor 3", "4": "Bor 4"})
+    assert druga.spremenjene == [3] and druga.preskocene == [2]             # odstavek 3 sta popravila oba
+    assert [v.prevod for v in d.vrstice] == ["Ana 1", "Ana 2", "Ana 3", "Bor 4", "Besedilo 4"]
+    nova = kopija("ana, drugi krog.docx", {"2": "Ana 2b"}, "ana.docx")      # ista datoteka pod drugim imenom
+    assert nova.spremenjene == [1] and not nova.preskocene
+    assert [v.prevod for v in d.vrstice] == ["Ana 1", "Ana 2b", "Ana 3", "Bor 4", "Besedilo 4"]
+
+
+def test_pdf_z_obema_jezikoma_ohrani_opombe_in_obrazec(tmp_path):
+    izvirnik = pdf(tmp_path / "a.pdf", [[((50, 60, 500, 120), "<p>First page</p>")]])
+    with pymupdf.open(izvirnik) as d:
+        d[0].add_freetext_annot((50, 200, 300, 230), "Typed note")
+        polje = pymupdf.Widget()
+        polje.field_name, polje.field_type, polje.rect, polje.field_value = "x", pymupdf.PDF_WIDGET_TYPE_TEXT, pymupdf.Rect(50, 300, 300, 320), "Filled answer"
+        d[0].add_widget(polje)
+        d.saveIncr()
+    dvojni_pdf(izvirnik, izvirnik, tmp_path / "oba.pdf")
+    with pymupdf.open(tmp_path / "oba.pdf") as d:
+        assert d[0].get_text().count("Typed note") == d[0].get_text().count("Filled answer") == 2
+    with pymupdf.open(izvirnik) as d:
+        assert len(list(d[0].widgets())) == 1                               # izvirnik ostane, kakršen je

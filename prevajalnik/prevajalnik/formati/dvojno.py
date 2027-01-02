@@ -12,6 +12,8 @@ RAZMIK = 12
 
 def dvojni_pdf(izvirnik: Path, prevod: Path, cilj: Path):
     with pymupdf.open(izvirnik) as levo, pymupdf.open(prevod) as desno, pymupdf.open() as skupaj:
+        for dok in (levo, desno):
+            dok.bake()                          # podčrtave, opombe in izpolnjena polja postanejo del strani, sicer se ne prenesejo
         for n in range(max(len(levo), len(desno))):
             strani = [d[n] if n < len(d) else None for d in (levo, desno)]
             mere = [s.rect if s else next(t for t in strani if t).rect for s in strani]

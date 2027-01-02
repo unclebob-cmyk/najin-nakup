@@ -55,7 +55,9 @@ class Delo:
     neshranjeno: bool = False                                   # popravki, ki še niso v dokumentu
     odtisi: list[list[int]] = field(default_factory=list)       # čas in velikost datotek, kot jih je zapisal program
     povzetek_dokumenta: str = ""                                # za prevajalca, v angleščini
-    izvozi: dict[str, dict[int, str]] = field(default_factory=dict)     # kaj je pisalo v Wordovih datotekah za pregled, po oznaki izvoza
+    # Wordove datoteke za pregled po oznaki izvoza: za vsako vrstico besedilo ob izvozu in za njim tisto iz zadnjega uvoza.
+    izvozi: dict[str, dict[int, list[str]]] = field(default_factory=dict)
+    uvozeno: dict[str, str] = field(default_factory=dict)       # oznaka izvoza in pot datoteke, ki je bila nazadnje uvožena
     id: str = field(default_factory=lambda: uuid4().hex)
 
     def __post_init__(self):
@@ -81,7 +83,7 @@ class Delo:
             return None
         podatki["vrstice"] = [Vrstica(**v) for v in podatki["vrstice"]]
         podatki["skeni"] = {int(n): b for n, b in podatki["skeni"].items()}
-        podatki["izvozi"] = {oznaka: {int(n): b for n, b in vse.items()} for oznaka, vse in podatki.get("izvozi", {}).items()}
+        podatki["izvozi"] = {oznaka: {int(n): [b] if isinstance(b, str) else b for n, b in vse.items()} for oznaka, vse in podatki.get("izvozi", {}).items()}
         return cls(**podatki)
 
     # ---------- pregled ----------

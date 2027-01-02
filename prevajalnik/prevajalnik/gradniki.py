@@ -153,6 +153,7 @@ class PoljeBesedila(QTextEdit):
             self.document().setDocumentMargin(0)        # poravnano z naslovom nad poljem
         self.setAcceptRichText(False)
         self.setTabChangesFocus(True)
+        self.vzorci = []
         self.setPlainText(besedilo)
 
     def oblika_odstavka(self) -> QTextBlockFormat:
@@ -169,6 +170,15 @@ class PoljeBesedila(QTextEdit):
         self.document().clearUndoRedoStacks()
         self.blockSignals(prej)
         self.textChanged.emit()
+
+    def besedilo_polja(self) -> str:
+        """Kakor toPlainText, vendar ostanejo nedeljivi presledki (78 %, M = 2,3)."""
+        return self.document().toRawText().replace("\u2029", "\n").replace("\u2028", "\n")
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        if e.type() == QEvent.PaletteChange and getattr(self, "vzorci", None):
+            self.oznaci(self.vzorci)                    # v barvah nove teme, sicer oznaka ni berljiva
 
     def clear(self):
         self.setPlainText("")
@@ -191,6 +201,7 @@ class PoljeBesedila(QTextEdit):
 
     def oznaci(self, vzorci: list[str]):
         """Obarva, kar omenja opomba ali kar iščeš (regularni izrazi). Besedila ne spremeni."""
+        self.vzorci = vzorci
         izbire, besedilo = [], self.toPlainText()
         f = QTextCharFormat()
         f.setBackground(QColor(BARVE["oznaceno"]))
@@ -217,6 +228,23 @@ class Skrajsano(QLabel):
         p = QPainter(self)
         p.setPen(self.palette().windowText().color())
         p.drawText(self.rect(), Qt.AlignLeft | Qt.AlignVCenter, self.fontMetrics().elidedText(self.text(), Qt.ElideMiddle, self.width()))
+
+
+class Namig(QLabel):
+    """Kratek namig ob naslovu. Kjer zanj ni dovolj prostora, ga ni, zato ne razširi stolpca."""
+
+    def __init__(self, besedilo):
+        super().__init__(besedilo, objectName="tiho")
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.viden = True
+
+    def pokazi(self, da: bool):
+        self.viden = da
+        self.update()
+
+    def paintEvent(self, e):
+        if self.viden and self.width() >= self.sizeHint().width():
+            super().paintEvent(e)
 
 
 class Ikona(QWidget):
