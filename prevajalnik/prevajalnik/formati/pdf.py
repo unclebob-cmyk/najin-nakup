@@ -685,7 +685,7 @@ class Pdf:
             self.doc.subset_fonts()
         except Exception:
             pass                        # vpliva samo na velikost datoteke
-        self.doc.save(pot, garbage=3, deflate=True, use_objstms=1)
+        self.doc.save(pot, garbage=2, deflate=True, use_objstms=1)     # 3 bi iskal še dvojnike, kar v velikih PDF-jih traja več kot pol minute
         return pot
 
     def _pobrisi(self, stran, skupine):

@@ -30,3 +30,14 @@ def prevedi(tmp_path):
         motor = motor or Motor()
         return Naloga(pot, motor, Moznosti(**moznosti), Spomin()).zazeni(), motor
     return _prevedi
+
+
+@pytest.fixture
+def o():
+    from okolje import Okolje
+    okolje = Okolje()
+    okolje.okno.show()
+    yield okolje
+    for p in okolje.okno.pregledi.values():
+        p.delo.neshranjeno = False              # brez vprašanja ob zapiranju
+    okolje.okno.close()

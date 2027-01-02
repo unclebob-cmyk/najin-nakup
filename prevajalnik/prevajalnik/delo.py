@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 from uuid import uuid4
 
-from .formati import ZAKLEP, NapakaDatoteke, odpri, prosta_pot
+from .formati import PRIPIS, ZAKLEP, NapakaDatoteke, odpri, prosta_pot
 from .segment import Segment, brez_oznak, popravi
 from .shramba import Spomin
 
@@ -119,8 +119,8 @@ class Delo:
         with ZAKLEP:
             dok = odpri(self.pot, self.pdf_izhod)
             if [s.besedilo for s in dok.segmenti] != [v.izvirnik for v in self.vrstice]:
-                raise NapakaDatoteke("Izvirna datoteka se je po prevodu spremenila, zato popravkov ni mogoče vpisati. "
-                                     "Klikni Prevedi znova; tvoji popravki se bodo upoštevali.")
+                raise NapakaDatoteke("Izvirna datoteka se je po prevodu spremenila ali pa jo je prevedla starejša različica programa, zato "
+                                     "popravkov ni mogoče vpisati. Klikni Prevedi znova; že prevedeno besedilo in tvoji popravki se bodo upoštevali.")
             for s, v in zip(dok.segmenti, self.vrstice):
                 s.prevod = v.prevod
             if self.skeni:
@@ -134,7 +134,7 @@ class Delo:
                 if nedotaknjene:
                     cilji = self.datoteke
                 else:               # sprememb, ki si jih naredil v Wordu, ne prepišemo
-                    cilji = [prosta_pot(mapa, f"{self.pot.stem} (slovensko)", n.suffix) for n in nove]
+                    cilji = [prosta_pot(mapa, self.pot.stem + PRIPIS, n.suffix) for n in nove]
                 try:
                     for nova, cilj in zip(nove, cilji):
                         shutil.copyfile(nova, cilj)

@@ -7,6 +7,9 @@ from pathlib import Path
 ZAKLEP = threading.RLock()      # knjižnica za PDF ne dovoli dela v več nitih hkrati; drži ga, kdor bere ali zapisuje dokument
 
 
+PRIPIS = " (slovensko)"         # dodatek k imenu prevedene datoteke
+
+
 class NapakaDatoteke(Exception):
     """Sporočilo je napisano za uporabnika."""
 
@@ -66,7 +69,11 @@ def _odpri(pot: Path, pdf_izhod: str):
 
 
 def prosta_pot(mapa: Path, ime: str, koncnica: str) -> Path:
-    """Ime, ki ne prepiše nobene obstoječe datoteke."""
+    """Ime, ki ne prepiše nobene obstoječe datoteke. Predolgo skrajša, ker Windows poti nad 260 znakov ne sprejme."""
+    najvec = max(24, min(180, 245 - len(str(mapa)) - len(koncnica)))
+    if len(ime) > najvec:
+        konec = PRIPIS if ime.endswith(PRIPIS) else ""
+        ime = ime[:najvec - len(konec) - 1].rstrip(" .,-") + "…" + konec
     pot = mapa / f"{ime}{koncnica}"
     n = 2
     while pot.exists():

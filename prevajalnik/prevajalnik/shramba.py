@@ -203,7 +203,7 @@ class Spomin:
             self._db.execute("INSERT INTO dela VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET povzetek = excluded.povzetek, podatki = excluded.podatki",
                              (id, time.time(), v_json(povzetek), v_json(podatki)))
 
-    def dela(self, najvec: int = 20) -> list[tuple[str, dict]]:
+    def dela(self, najvec: int = 300) -> list[tuple[str, dict]]:
         with self._kljuc:
             vrstice = self._db.execute("SELECT id, povzetek FROM dela ORDER BY cas DESC LIMIT ?", (najvec,)).fetchall()
         return [(i, json.loads(p)) for i, p in vrstice]

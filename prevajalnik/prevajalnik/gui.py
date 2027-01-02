@@ -5,10 +5,10 @@ import logging
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLineEdit,
-    QMainWindow, QMessageBox, QPlainTextEdit, QScrollArea, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
+    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLineEdit,
+    QMainWindow, QMessageBox, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from . import IME, RAZLICICA
@@ -17,13 +17,14 @@ from .delavci import Branje, Delavec, Opravilo
 from .delo import Delo
 from .formati import KONCNICE
 from .gradniki import (
-    SVETLO, TEMNO, Kartica, Odlaganje, Povezava, gumb, ikona, nastavi_napis, napis, obseg, odpri_pot, pripravi_aplikacijo, strosek,
+    Kartica, Odlaganje, Odsek, PoljeBesedila, Povezava, Spusti, Zavihki, gumb, nastavi_napis, napis, obseg, odpri_pot, strosek, velikost_okna,
 )
 from .narocnina import NarocninaMotor
 from .okno_pregled import PregledOkno
 from .prevod import Moznosti, kljuc_porabe, oceni, prevedi_besedilo
 from .shramba import Nastavitve, Slovarcek, Spomin, mapa_podatkov, preberi_kljuc, shrani_kljuc
 from .stroka import PODROCJA, druge_oblike, je_psihologija, vgrajeni, viri
+from .videz import ikona, pripravi_aplikacijo
 
 log = logging.getLogger(__name__)
 DOKUMENTI, BESEDILO, IZRAZI, NASTAVITVE = range(4)
@@ -80,10 +81,20 @@ class TabelaIzrazov(QTableWidget):
         self.setColumnWidth(2, 130)
         glava.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.verticalHeader().hide()
-        self.verticalHeader().setDefaultSectionSize(34)
+        self.verticalHeader().setDefaultSectionSize(40)
         self.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.setTabKeyNavigation(False)
+        self.setShowGrid(False)
+        self.setAlternatingRowColors(True)
+        self.prazno = "Tukaj še ni izrazov."
         self.napolni(izrazi)
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if all(self.isRowHidden(v) for v in range(self.rowCount())):
+            p = QPainter(self.viewport())
+            p.setPen(self.palette().placeholderText().color())
+            p.drawText(self.viewport().rect(), Qt.AlignCenter, self.prazno)
 
     def napolni(self, izrazi):
         self.blockSignals(True)
@@ -130,9 +141,9 @@ class IzraziPredPrevodom(QDialog):
     def __init__(self, stars, ime, podrocje, predlogi, strokovni):
         super().__init__(stars)
         self.setWindowTitle("Strokovni izrazi")
-        self.resize(760, 620)
+        velikost_okna(self, 780, 640)
         v = QVBoxLayout(self)
-        v.setContentsMargins(20, 18, 20, 18)
+        v.setContentsMargins(24, 20, 24, 20)
         v.setSpacing(10)
         v.addWidget(napis("Preveri strokovne izraze", "naslov"))
         v.addWidget(napis(f"Tako bodo prevedeni ključni izrazi v datoteki »{ime}«." + (f" Področje: {podrocje}." if podrocje else "") +
@@ -158,12 +169,27 @@ class IzraziPredPrevodom(QDialog):
         return [(en, sl) for en, sl in self.tabela.izrazi() if self.prej.get(en) != sl]     # vgrajenih ni treba shranjevati še enkrat
 
 
-def stran(razmik=12) -> tuple[QWidget, QVBoxLayout]:
+def stran(naslov="", razmik=12) -> tuple[QWidget, QVBoxLayout]:
     w = QWidget(objectName="platno")
     v = QVBoxLayout(w)
-    v.setContentsMargins(22, 18, 22, 18)
+    v.setContentsMargins(26, 20, 26, 20)
     v.setSpacing(razmik)
+    if naslov:
+        v.addWidget(napis(naslov, "naslov"))
     return w, v
+
+
+def polje_z_oznako(oznaka: str, polje: QWidget) -> QWidget:
+    """Oznaka nad poljem; skrijeta se skupaj."""
+    w = QWidget()
+    v = QVBoxLayout(w)
+    v.setContentsMargins(0, 0, 0, 0)
+    v.setSpacing(5)
+    n = napis(oznaka, "drobno", False)
+    n.setBuddy(polje)
+    v.addWidget(n)
+    v.addWidget(polje)
+    return w
 
 
 def drsnik(vsebina) -> QScrollArea:
@@ -180,8 +206,8 @@ class Okno(QMainWindow):
         super().__init__()
         self.setWindowTitle(IME)
         self.setWindowIcon(ikona())
-        self.resize(900, 800)
-        self.setMinimumSize(700, 560)
+        velikost_okna(self, 1060, 800)
+        self.setMinimumSize(700, 520)
         self.setAcceptDrops(True)
         self.n, self.slovarcek, self.spomin = Nastavitve(), Slovarcek(), Spomin()
         self.kljuc = preberi_kljuc()
@@ -191,21 +217,26 @@ class Okno(QMainWindow):
         self.kartice: list[Kartica] = []
         self.branja: list[Branje] = []
         self.pregledi: dict[str, PregledOkno] = {}
-        self.delavec = self.nit = self.preverjanje = self.besedilno = None
+        self.delavec = self.nit = self.preverjanje = self.besedilno = self.trenutna = None
         self.povezave: list[Povezava] = []
         self.podrocja: list[PoljePodrocja] = []
         self.stikala_pregleda: list[QCheckBox] = []
-        self.zavihki = QTabWidget()
-        self.zavihki.setDocumentMode(True)
-        self.zavihki.tabBar().setDrawBase(False)
-        for vsebina, ime in ((self._dokumenti(), "Dokumenti"), (self._besedilo(), "Besedilo"), (self._izrazi(), "Izrazi"), (self._nastavitve(), "Nastavitve")):
-            self.zavihki.addTab(vsebina, ime)
+        self.zavihki = Zavihki()
+        for vsebina, ikona_, ime in ((self._dokumenti(), "dokumenti", "Dokumenti"), (self._besedilo(), "besedilo", "Krajše besedilo"),
+                                     (self._izrazi(), "izrazi", "Strokovni izrazi"), (self._nastavitve(), "nastavitve", "Nastavitve")):
+            self.zavihki.addTab(vsebina, ikona_, ime)
+        self.zavihki.stanje.clicked.connect(lambda: self.nit or self.zavihki.setCurrentIndex(NASTAVITVE))
         self.setCentralWidget(self.zavihki)
+        for polje in self.findChildren(QLineEdit):
+            polje.setAcceptDrops(False)         # spuščeno datoteko naj dobi okno
+        self.spusti = Spusti(self.zavihki)
+        QShortcut(QKeySequence.Open, self).activated.connect(lambda: self.nit or self._izberi_datoteke())
         for id_dela, povzetek in reversed(self.spomin.dela()):
             k = self._kartica(Path(povzetek["pot"]))
             k.pokazi_delo(id_dela, povzetek)
             self.koncane.insertWidget(0, k)
         self._osvezi()
+        self.setFocus()                         # brez obrobe na prvem gumbu, dokler ne začneš uporabljati tipkovnice
 
     def _polje_podrocja(self) -> PoljePodrocja:
         p = PoljePodrocja(self.n["stroka"])
@@ -239,31 +270,38 @@ class Okno(QMainWindow):
 
     def _dokumenti(self):
         platno, v = stran()
-        self.zacetek = QFrame(objectName="okvir")
-        z = QVBoxLayout(self.zacetek)
-        z.setContentsMargins(16, 14, 16, 14)
-        z.addWidget(napis("Najprej poveži program s Claudom", "odsek"))
-        z.addWidget(self._povezava())
-        v.addWidget(self.zacetek)
+        glava = QHBoxLayout()
+        glava.addWidget(napis("Prevod dokumentov", "naslov"), 1)
+        self.odlaganje = Odlaganje()
+        self.odlaganje.datoteke.connect(self.dodaj)
+        self.dodaj_datoteke = gumb("Dodaj datoteke", self._izberi_datoteke, "drugi", "Ctrl + O. Datoteke lahko tudi povlečeš kamor koli v okno.")
+        glava.addWidget(self.dodaj_datoteke)
+        v.addLayout(glava)
         self.povezi = QFrame(objectName="okvir")
         vrsta = QHBoxLayout(self.povezi)
-        vrsta.setContentsMargins(16, 10, 16, 10)
+        vrsta.setContentsMargins(16, 10, 12, 10)
         vrsta.addWidget(napis("Program še ni povezan s Claudom.", "opozorilo"), 1)
         vrsta.addWidget(gumb("Poveži", lambda: self.zavihki.setCurrentIndex(NASTAVITVE)))
         v.addWidget(self.povezi)
-        self.odlaganje = Odlaganje()
-        self.odlaganje.datoteke.connect(self.dodaj)
-        v.addWidget(self.odlaganje)
 
         vsebina = QWidget(objectName="platno")
         seznam = QVBoxLayout(vsebina)
         seznam.setContentsMargins(0, 0, 0, 0)
-        seznam.setSpacing(8)
+        seznam.setSpacing(10)
+        self.zacetek = QWidget()
+        z = QVBoxLayout(self.zacetek)
+        z.setContentsMargins(0, 0, 0, 8)
+        z.setSpacing(10)
+        z.addWidget(napis("Najprej poveži program s Claudom", "odsek"))
+        z.addWidget(napis("To narediš samo enkrat.", "tiho"))
+        z.addWidget(self._povezava())
+        seznam.addWidget(self.zacetek)
+        seznam.addWidget(self.odlaganje)
         self.prazno = napis("Prevod ima enako obliko kot izvirnik: slike, tabele in opombe ostanejo na svojem mestu. Shrani se v isto mapo, "
                             "izvirnik pa ostane nespremenjen. Ko je končan, ga tukaj pregledaš in popraviš.", "tiho")
         self.nove, self.koncane = QVBoxLayout(), QVBoxLayout()
-        self.nove.setSpacing(8)
-        self.koncane.setSpacing(8)
+        self.nove.setSpacing(10)
+        self.koncane.setSpacing(10)
         self.naslov_koncanih = napis("Prevedeno", "odsek")
         seznam.addWidget(self.prazno)
         seznam.addLayout(self.nove)
@@ -273,47 +311,55 @@ class Okno(QMainWindow):
         v.addWidget(drsnik(vsebina), 1)
 
         self.moznosti = QFrame(objectName="okvir")
-        m = QGridLayout(self.moznosti)
-        m.setContentsMargins(16, 12, 16, 12)
-        m.setHorizontalSpacing(12)
-        m.setVerticalSpacing(10)
+        m = QVBoxLayout(self.moznosti)
+        m.setContentsMargins(18, 14, 18, 14)
+        m.setSpacing(8)
         self.pdf = QComboBox()
         self.pdf.addItem("PDF z enako postavitvijo", "pdf")
         self.pdf.addItem("Word za urejanje", "word")
         self.pdf.setCurrentIndex(max(0, self.pdf.findData(self.n["pdf_izhod"])))
         self.pdf.currentIndexChanged.connect(self._pdf_spremenjen)
+        self.pdf.setAccessibleName("PDF shrani kot")
         self.podrocje = self._polje_podrocja()
-        self.oznaka_pdf = napis("PDF shrani kot", prelom=False)
-        for vrsta, (oznaka, polje) in enumerate(((napis("Področje", prelom=False), self.podrocje), (self.oznaka_pdf, self.pdf))):
-            oznaka.setBuddy(polje)
-            m.addWidget(oznaka, vrsta, 0)
-            m.addWidget(polje, vrsta, 1, 1, 2)
+        self.izbira_pdf = polje_z_oznako("PDF shrani kot", self.pdf)
+        vrsta = QHBoxLayout()
+        vrsta.setSpacing(14)
+        vrsta.addWidget(polje_z_oznako("Področje", self.podrocje), 1)
+        vrsta.addWidget(self.izbira_pdf, 1)
+        m.addLayout(vrsta)
+        m.addSpacing(2)
         self.pokazi = QCheckBox("Pred prevodom mi pokaži strokovne izraze")
         self.pokazi.setChecked(self.n["pokazi_izraze"])
         self.pokazi.toggled.connect(lambda da: (self.n.update(pokazi_izraze=da), self.n.shrani()))
-        m.addWidget(self.pokazi, 2, 0, 1, 3)
+        m.addWidget(self.pokazi)
         self.pregled = self._stikalo_pregleda()
-        m.addWidget(self.pregled, 3, 0, 1, 3)
+        m.addWidget(self.pregled)
+        vrsta = QHBoxLayout()
+        vrsta.setSpacing(12)
         self.ocena = napis("", "tiho")
         self.prekini = gumb("Prekini", self._prekini)
         self.prevedi = gumb("Prevedi", self._prevedi, "glavni")
-        m.addWidget(self.ocena, 4, 0, 1, 2)
-        m.addWidget(self.prekini, 4, 2, Qt.AlignRight)
-        m.addWidget(self.prevedi, 4, 2, Qt.AlignRight)
-        m.setColumnStretch(1, 1)
+        vrsta.addWidget(self.ocena, 1)
+        vrsta.addWidget(self.prekini)
+        vrsta.addWidget(self.prevedi)
+        m.addLayout(vrsta)
         v.addWidget(self.moznosti)
         return platno
 
+    def _izberi_datoteke(self):
+        self.zavihki.setCurrentIndex(DOKUMENTI)
+        self.odlaganje.izberi()
+
     def dragEnterEvent(self, e):
-        if e.mimeData().hasUrls():
+        if any(u.isLocalFile() for u in e.mimeData().urls()):
             e.acceptProposedAction()
-            self.odlaganje.nad(True)
+            self.spusti.pokazi()
 
     def dragLeaveEvent(self, e):
-        self.odlaganje.nad(False)
+        self.spusti.hide()
 
     def dropEvent(self, e):
-        self.odlaganje.nad(False)
+        self.spusti.hide()
         self.zavihki.setCurrentIndex(DOKUMENTI)
         poti = [Path(u.toLocalFile()) for u in e.mimeData().urls() if u.isLocalFile()]
         QTimer.singleShot(0, lambda: self.dodaj(poti))
@@ -329,21 +375,27 @@ class Okno(QMainWindow):
     def dodaj(self, poti):
         if self.nit:
             return QMessageBox.information(self, IME, "Nove datoteke lahko dodaš, ko se trenutno prevajanje konča.")
-        cakajo = {k.pot for k in self.kartice if k.stanje != "koncano"}
         for pot in poti:
-            if pot in cakajo:
-                continue
             if pot.is_dir():
-                self.dodaj(sorted(p for p in pot.iterdir() if p.suffix.lower() in KONCNICE and not p.name.startswith("~$")))
+                try:
+                    vsebina = sorted(p for p in pot.iterdir() if p.suffix.lower() in KONCNICE and not p.name.startswith("~$"))
+                except OSError:
+                    vsebina = []
+                if vsebina:
+                    self.dodaj(vsebina)
+                else:
+                    QMessageBox.information(self, IME, f"V mapi »{pot.name}« ni datotek PDF, Word, PowerPoint, EPUB ali TXT.")
                 continue
-            k = self._kartica(pot)
-            self.nove.addWidget(k)
-            self._preberi(k)
+            k = next((k for k in self.kartice if k.pot == pot and k.stanje != "koncano"), None)
+            if not k:
+                k = self._kartica(pot)
+                self.nove.addWidget(k)
+            self._preberi(k)            # že dodano preberemo znova, ker je lahko vmes popravljena
         self._osvezi()
 
     def _preberi(self, k):
         k.nastavi("berem", "Berem …")
-        b = Branje(k, self.pdf.currentData())
+        b = k.branje = Branje(k, self.pdf.currentData())
         self.branja.append(b)
         b.koncano.connect(self._prebrano)
         b.finished.connect(self._branje_koncano)
@@ -353,8 +405,8 @@ class Okno(QMainWindow):
         self.branja = [b for b in self.branja if not b.isFinished()]
 
     def _prebrano(self, dok, napaka, k):
-        if k not in self.kartice:
-            return
+        if k not in self.kartice or self.sender() is not k.branje:
+            return                      # kartice ni več ali pa jo že bere novejše branje
         k.dokument = dok
         if dok is None:
             k.nastavi("napaka", napaka, True)
@@ -367,7 +419,7 @@ class Okno(QMainWindow):
         self.n["pdf_izhod"] = self.pdf.currentData()
         self.n.shrani()
         for k in self.kartice:
-            if k.pot.suffix.lower() == ".pdf" and k.stanje == "pripravljeno":
+            if k.pot.suffix.lower() == ".pdf" and k.stanje in ("berem", "pripravljeno", "prekinjeno"):
                 self._preberi(k)
         self._osvezi()
 
@@ -404,12 +456,11 @@ class Okno(QMainWindow):
         self.povezi.setVisible(not povezano and bool(self.kartice) and not dela)
         self.prazno.setVisible(not self.kartice)
         self.naslov_koncanih.setVisible(len(nove) < len(self.kartice))
-        self.odlaganje.strni(bool(self.kartice))
-        self.odlaganje.setVisible(not dela)
+        self.odlaganje.setVisible(not self.kartice)
+        self.dodaj_datoteke.setVisible(bool(self.kartice) and not dela)
         self.moznosti.setVisible(bool(nove))
         ima_pdf = any(k.pot.suffix.lower() == ".pdf" for k in nove)
-        self.pdf.setVisible(ima_pdf)
-        self.oznaka_pdf.setVisible(ima_pdf)
+        self.izbira_pdf.setVisible(ima_pdf)
         self.prevedi.setVisible(not dela)
         self.prevedi.setText("Prevedi" if len(cakajo) < 2 else f"Prevedi vse ({len(cakajo)})")
         self.prevedi.setEnabled(bool(cakajo) and not any(k.stanje == "berem" for k in self.kartice))
@@ -417,8 +468,12 @@ class Okno(QMainWindow):
         for w in (self.podrocje, self.pdf, self.pokazi, self.pregled):
             w.setEnabled(not dela)
         self.zavihki.setTabEnabled(NASTAVITVE, not dela)
+        self.zavihki.stanje.pokazi(povezano, ("Povezano" if self._z_narocnino() else "Ključ je shranjen") if povezano else "Ni povezano",
+                                   ("Brez doplačila" if self._z_narocnino() else "Plačilo po porabi") if povezano else "Klikni za navodila")
         if dela:
-            self.ocena.setText("Program lahko medtem pomanjšaš.")
+            vsi = self.delavec.kartice
+            vrsta = f"Datoteka {vsi.index(self.trenutna) + 1} od {len(vsi)}. " if len(vsi) > 1 and self.trenutna in vsi else ""
+            self.ocena.setText(vrsta + "Program lahko medtem pomanjšaš.")
         elif cakajo and self._z_narocnino():
             self.ocena.setText("Brez doplačila, šteje se v tvojo naročnino.")
         elif cakajo:
@@ -455,6 +510,9 @@ class Okno(QMainWindow):
 
     def _napredek(self, k, faza, delez):
         k.napredek(faza, delez)
+        if k is not self.trenutna:
+            self.trenutna = k
+            self._osvezi()
 
     def _prekini(self):
         self.prekini.setEnabled(False)
@@ -479,7 +537,7 @@ class Okno(QMainWindow):
         self.nove.removeWidget(k)
         self.koncane.insertWidget(0, k)
         if rezultat.znakov and self._z_narocnino():
-            self._povezano()
+            self._zapisi_povezano(True)
         if rezultat.znakov > 2000 and delo.cena > 0:
             kljuc = kljuc_porabe(self.n["model"], delo.pregledano)
             znakov, usd = self.n["poraba"].get(kljuc, (0, 0))
@@ -490,11 +548,12 @@ class Okno(QMainWindow):
     def _napaka(self, k, besedilo, ustavi):
         k.nastavi("prekinjeno", besedilo, True)     # ostane na seznamu, da lahko klikneš Prevedi še enkrat
         if ustavi and "nastavitvah" in besedilo:
+            self._ni_povezano(besedilo)
             QTimer.singleShot(0, lambda: self.zavihki.setCurrentIndex(NASTAVITVE))
 
     def _konec(self):
         self.nit.deleteLater()
-        self.nit = self.delavec = None
+        self.nit = self.delavec = self.trenutna = None
         self.prekini.setEnabled(True)
         for k in self.kartice:
             if k.stanje == "dela":
@@ -510,8 +569,7 @@ class Okno(QMainWindow):
             return okno.activateWindow()
         if not (delo := Delo.nalozi(self.spomin, k.id_dela)):
             return QMessageBox.warning(self, IME, "Podatkov za pregled ni več. Odpri prevedeno datoteko ali jo prevedi znova.")
-        temno = QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
-        okno = PregledOkno(delo, self.motor, self.spomin, (TEMNO if temno else SVETLO)["opozorilo"])
+        okno = PregledOkno(delo, self.motor, self.spomin)
         okno.setWindowIcon(self.windowIcon())
         okno.spremenjeno.connect(self._delo_spremenjeno)
         okno.nov_izraz.connect(self._nov_izraz)
@@ -534,25 +592,26 @@ class Okno(QMainWindow):
     # ---------- zavihek Besedilo ----------
 
     def _besedilo(self):
-        platno, v = stran()
-        v.addWidget(napis("Prevod krajšega besedila", "naslov"))
-        vrsta = QHBoxLayout()
-        vrsta.addWidget(napis("Področje", prelom=False))
-        vrsta.addWidget(self._polje_podrocja(), 1)
-        v.addLayout(vrsta)
-        v.addWidget(self._stikalo_pregleda())
+        platno, v = stran("Prevod krajšega besedila")
         para = QHBoxLayout()
-        para.setSpacing(12)
-        self.angleski, self.slovenski = QPlainTextEdit(), QPlainTextEdit()
+        para.setSpacing(14)
+        self.angleski, self.slovenski = PoljeBesedila(ime="brez_roba"), PoljeBesedila(ime="brez_roba")
         for oznaka, polje, namig in (("Angleško", self.angleski, "Sem prilepi povzetek, odstavek ali sporočilo"), ("Slovensko", self.slovenski, "Tukaj se pokaže prevod")):
-            stolpec = QVBoxLayout()
-            stolpec.addWidget(napis(oznaka, "tiho"))
+            okvir = QFrame(objectName="okvir")
+            stolpec = QVBoxLayout(okvir)
+            stolpec.setContentsMargins(16, 12, 10, 10)
+            stolpec.setSpacing(8)
+            stolpec.addWidget(napis(oznaka, "krepko"))
             polje.setPlaceholderText(namig)
             polje.setAccessibleName(oznaka)
-            polje.setTabChangesFocus(True)
             stolpec.addWidget(polje, 1)
-            para.addLayout(stolpec, 1)
+            para.addWidget(okvir, 1)
         v.addLayout(para, 1)
+        okvir = QFrame(objectName="okvir")
+        m = QVBoxLayout(okvir)
+        m.setContentsMargins(18, 14, 18, 14)
+        m.addWidget(polje_z_oznako("Področje", self._polje_podrocja()))
+        m.addWidget(self._stikalo_pregleda())
         vrsta = QHBoxLayout()
         self.stanje_besedila = napis("", "tiho")
         vrsta.addWidget(self.stanje_besedila, 1)
@@ -562,7 +621,8 @@ class Okno(QMainWindow):
         self.prevedi_besedilo.setShortcut("Ctrl+Return")
         for g in (self.pocisti_besedilo, self.kopiraj, self.prevedi_besedilo):
             vrsta.addWidget(g)
-        v.addLayout(vrsta)
+        m.addLayout(vrsta)
+        v.addWidget(okvir)
         self.angleski.textChanged.connect(self._osvezi_besedilo)
         self.slovenski.textChanged.connect(self._osvezi_besedilo)
         self._osvezi_besedilo()
@@ -614,13 +674,14 @@ class Okno(QMainWindow):
     def _besedilo_napaka(self, napaka):
         self._besedilo_koncano()
         nastavi_napis(self.stanje_besedila, napaka, "napaka")
+        if "nastavitvah" in napaka:
+            self._ni_povezano(napaka)
         self._osvezi_besedilo()
 
     # ---------- zavihek Izrazi ----------
 
     def _izrazi(self):
-        platno, v = stran(10)
-        v.addWidget(napis("Strokovni izrazi", "naslov"))
+        platno, v = stran("Strokovni izrazi")
         self.opis_izrazov = napis("", "tiho")
         v.addWidget(self.opis_izrazov)
         vrsta = QHBoxLayout()
@@ -664,6 +725,7 @@ class Okno(QMainWindow):
 
     def _filtriraj_izraze(self):
         iskano, samo = self.iskanje.text().strip().lower(), self.samo_moji.isChecked()
+        self.tabela.prazno = f"Ni izraza, ki bi vseboval »{iskano}«." if iskano else "Tvoj slovarček je še prazen. Dodaj izraz ali popravi katerega od vgrajenih."
         for v in range(self.tabela.rowCount()):
             en, sl = self.tabela.izraz(v)
             self.tabela.setRowHidden(v, bool(en) and (samo and self.tabela.item(v, 2).text() != "moj slovarček" or iskano not in en.lower() and iskano not in sl.lower()))
@@ -733,6 +795,7 @@ class Okno(QMainWindow):
         p.nacin.connect(self._nacin)
         p.kljuc.shrani.connect(self._preveri_kljuc)
         p.narocnina.preveri.connect(self._preveri_povezavo)
+        p.narocnina.strni(self.n["povezano"])
         self.povezave.append(p)
         return p
 
@@ -744,17 +807,30 @@ class Okno(QMainWindow):
             p.pokazi("")
         self._osvezi()
 
-    def _povezano(self):
-        self.n["povezano"] = True
-        self.n.shrani()
+    def _zapisi_povezano(self, da):
+        if da != self.n["povezano"]:
+            self.n["povezano"] = da
+            self.n.shrani()
+            for p in self.povezave:
+                p.narocnina.strni(da)
+
+    def _ni_povezano(self, napaka):
+        """Prijava z naročnino je potekla ali pa je Claude Code odstranjen; okno naj spet pokaže navodila."""
+        if self._z_narocnino() and "model" not in napaka:
+            self._zapisi_povezano(False)
+            self._osvezi()
 
     def _nastavitve(self):
-        vsebina, v = stran(8)
-        v.addWidget(napis("Povezava s Claudom", "odsek"))
+        vsebina, stran_ = stran("Nastavitve", 14)
+
+        def odsek(ikona_, naslov):
+            o = Odsek(ikona_, naslov)
+            stran_.addWidget(o)
+            return o.v
+        v = odsek("povezava", "Povezava s Claudom")
         v.addWidget(self._povezava())
 
-        v.addSpacing(16)
-        v.addWidget(napis("Kakovost in poraba", "odsek"))
+        v = odsek("kakovost", "Kakovost in poraba")
         self.model = QComboBox()
         for m in MODELI.values():
             self.model.addItem(f"{m.ime} ({m.opis})", m.oznaka)
@@ -763,18 +839,15 @@ class Okno(QMainWindow):
         self.model.currentIndexChanged.connect(self._model)
         v.addWidget(self.model)
 
-        v.addSpacing(16)
-        v.addWidget(napis("Dodatna navodila za prevod", "odsek"))
+        v = odsek("navodila", "Dodatna navodila za prevod")
         v.addWidget(napis("Veljajo za vse prevode. Na primer: »Table« prevajaj kot »Preglednica«; participant naj bo udeleženec oziroma udeleženka; bralca tikaj.", "tiho"))
-        self.navodila = QPlainTextEdit(self.n["navodila"])
+        self.navodila = PoljeBesedila(self.n["navodila"])
         self.navodila.setFixedHeight(90)
-        self.navodila.setTabChangesFocus(True)
         self.navodila.setAccessibleName("Dodatna navodila za prevod")
         self.navodila.textChanged.connect(lambda: (self.n.update(navodila=self.navodila.toPlainText().strip()), self.n.shrani()))
         v.addWidget(self.navodila)
 
-        v.addSpacing(16)
-        v.addWidget(napis("Kam shranim prevode", "odsek"))
+        v = odsek("mapa", "Kam shranim prevode")
         vrsta = QHBoxLayout()
         self.mapa = napis("", "tiho")
         vrsta.addWidget(self.mapa, 1)
@@ -784,8 +857,7 @@ class Okno(QMainWindow):
         v.addLayout(vrsta)
         self._nastavi_mapo(self.n["izhodna_mapa"])
 
-        v.addSpacing(16)
-        v.addWidget(napis("Zasebnost", "odsek"))
+        v = odsek("zasebnost", "Zasebnost")
         v.addWidget(napis("Besedilo se za prevod pošlje podjetju Anthropic (Claude). Zahteve modelu Opus 5.6 tam hranijo do 30 dni. "
                           "Iz kliničnih poročil in zapisov pogovorov pred prevodom odstrani imena in druge podatke, po katerih bi se dalo osebo prepoznati.", "tiho"))
         zasebnost = napis('Če prevajaš z osebno naročnino (Pro, Max, Ultra), v <a href="https://claude.ai/settings/data-privacy-controls">nastavitvah zasebnosti '
@@ -798,9 +870,8 @@ class Okno(QMainWindow):
         vrsta.addWidget(gumb("Odpri dnevnik", lambda: odpri_pot(mapa_podatkov())))
         vrsta.addStretch()
         v.addLayout(vrsta)
-        v.addSpacing(10)
-        v.addWidget(napis(f"Različica {RAZLICICA}", "tiho"))
-        v.addStretch()
+        stran_.addWidget(napis(f"{IME}, različica {RAZLICICA}", "drobno"))
+        stran_.addStretch()
         return drsnik(vsebina)
 
     def _nov_kljuc(self, kljuc):
@@ -829,11 +900,13 @@ class Okno(QMainWindow):
 
     def _povezava_deluje(self, _):
         if self._z_narocnino():
-            self._povezano()
+            self._zapisi_povezano(True)
         self._pokazi_povezavo("Povezava z naročnino deluje." if self._z_narocnino() else "Ključ deluje in je shranjen.")
         self._osvezi()
 
     def _povezava_ne_deluje(self, napaka):
+        if "nastavitvah" in napaka:
+            self._ni_povezano(napaka)
         self._pokazi_povezavo(napaka, napaka=True)
 
     def _model(self):

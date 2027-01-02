@@ -14,10 +14,11 @@ from PySide6.QtWidgets import (
 from .delavci import Opravilo
 from .delo import Delo
 from .formati import prosta_pot
-from .gradniki import gumb, gumb_z_menijem, nastavi_napis, napis, odpri_pot
+from .gradniki import gumb, gumb_z_menijem, nastavi_napis, napis, odpri_pot, velikost_okna
 from .prevod import preveri_pomen, prevedi_znova
 from .segment import brez_oznak, razcleni
 from .shramba import izrazi_v_besedilu
+from .videz import BARVE
 
 ZNAK = "◆"                                      # na mestu slike, opombe ali enačbe
 SKLAD = QTextFormat.Property.UserProperty + 1   # v katerih oznakah <gN> je besedilo, npr. "1,2"
@@ -104,9 +105,9 @@ class UrejevalnikPrevoda(QTextEdit):
 class Model(QAbstractTableModel):
     STOLPCI = ("Izvirnik", "Prevod")
 
-    def __init__(self, delo: Delo, barva: QColor):
+    def __init__(self, delo: Delo):
         super().__init__()
-        self.delo, self.barva = delo, barva
+        self.delo = delo
 
     def rowCount(self, _=QModelIndex()):
         return len(self.delo.vrstice)
@@ -123,7 +124,7 @@ class Model(QAbstractTableModel):
         if vloga == Qt.DisplayRole:
             return brez_oznak(v.izvirnik if i.column() == 0 else v.prevod or "–").replace("\n", " ")
         if vloga == Qt.ForegroundRole and v.opozorila:
-            return self.barva
+            return QColor(BARVE["opozorilo"])
         if vloga == Qt.ToolTipRole and v.opozorila:
             return " ".join(dict.fromkeys(v.opozorila))
         if vloga == Qt.TextAlignmentRole:
@@ -204,12 +205,12 @@ class PregledOkno(QMainWindow):
     nov_izraz = Signal(str, str)
     zaprto = Signal(object)
 
-    def __init__(self, delo: Delo, motor, spomin, barva_opozorila: str, stars=None):
+    def __init__(self, delo: Delo, motor, spomin, stars=None):
         super().__init__(stars, Qt.Window)
         self.delo, self.motor, self.spomin = delo, motor, spomin
         self.opravilo, self.vrstica = None, -1
         self.setWindowTitle(f"Pregled: {delo.pot.name}")
-        self.resize(1100, 780)
+        velikost_okna(self, 1120, 780)
         self.setMinimumSize(720, 520)
         platno = QWidget(objectName="platno")
         self.setCentralWidget(platno)
@@ -236,7 +237,7 @@ class PregledOkno(QMainWindow):
         zgoraj.addWidget(self.vpisi)
         v.addLayout(zgoraj)
 
-        self.model = Model(delo, QColor(barva_opozorila))
+        self.model = Model(delo)
         self.filter = Filter(self.model)
         self.tabela = QTableView()
         self.tabela.setModel(self.filter)

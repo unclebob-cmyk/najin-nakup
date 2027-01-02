@@ -1,6 +1,7 @@
 """Delo v ozadju, da okno med branjem in prevajanjem ostane odzivno."""
 from __future__ import annotations
 
+import errno
 import logging
 import threading
 from types import SimpleNamespace
@@ -12,6 +13,12 @@ from .formati import ZAKLEP, NapakaDatoteke, odpri
 from .prevod import Moznosti, Naloga, obseg_dokumenta
 
 log = logging.getLogger(__name__)
+
+
+def napaka_diska(e: OSError) -> str:
+    if e.errno in (errno.ENOSPC, errno.EDQUOT):
+        return "Na disku ni dovolj prostora za prevod. Sprosti nekaj prostora in klikni Prevedi; že prevedeni del je shranjen."
+    return f"Datoteke ni bilo mogoče shraniti: {e.strerror or e}"
 
 
 class Branje(QThread):
@@ -96,7 +103,7 @@ class Delavec(QObject):
                 self.napaka.emit(k, "V mapo ni mogoče pisati. V nastavitvah izberi drugo mapo za prevode.", False)
             except OSError as e:
                 log.exception("prevajanje %s", k.pot)
-                self.napaka.emit(k, f"Datoteke ni bilo mogoče shraniti: {e.strerror or e}", False)
+                self.napaka.emit(k, napaka_diska(e), False)
             except Exception:
                 log.exception("prevajanje %s", k.pot)
                 self.napaka.emit(k, "Nepričakovana napaka. Podrobnosti so v dnevniku (Nastavitve → Odpri dnevnik).", False)
@@ -123,7 +130,7 @@ class Opravilo(QThread):
             self.neuspeh.emit("Claude tega besedila ni prevedel. Poskusi s krajšim delom.")
         except OSError as e:
             log.exception("opravilo")
-            self.neuspeh.emit(f"Datoteke ni bilo mogoče shraniti: {e.strerror or e}")
+            self.neuspeh.emit(napaka_diska(e))
         except Exception:
             log.exception("opravilo")
             self.neuspeh.emit("Nepričakovana napaka. Podrobnosti so v dnevniku (Nastavitve → Odpri dnevnik).")

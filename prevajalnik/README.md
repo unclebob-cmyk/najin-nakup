@@ -33,23 +33,23 @@ Brezplačni račun Claude ne zadošča. Naročniki Max, Ultra in Team lahko vsak
 
 ## Uporaba
 
-Program ima štiri zavihke.
+Ob levem robu izbiraš med štirimi stranmi, pod njimi pa vidiš, ali je program povezan s Claudom. Barve sledijo svetli ali temni temi sistema.
 
 **Dokumenti**
 
-1. Datoteke povleci v okno, izberi področje in klikni **Prevedi**. Če plačuješ po porabi, pred tem vidiš oceno stroška.
-2. Prevod se shrani ob izvirnik z dodatkom »(slovensko)«. Izvirnik ostane nespremenjen.
+1. Datoteke ali celo mapo povleci kamor koli v okno, izberi področje in klikni **Prevedi**. Če plačuješ po porabi, pred tem vidiš oceno stroška.
+2. Prevod se shrani ob izvirnik z dodatkom »(slovensko)«. Izvirnik ostane nespremenjen. Zelo dolgo ime datoteke se skrajša, ker ga Windows sicer ne bi sprejel.
 3. **Preglej in popravi** odpre okno z izvirnikom in prevodom drug ob drugem. Odstavki, ki jih je program označil (glej [Kako program preverja prevod](#kako-program-preverja-prevod)), so zbrani pod **Za preverjanje**. Besedilo popraviš kar v oknu, odstavek lahko pustiš prevesti drugače (npr. »krajše povedi«) ali zamenjaš izraz v celem dokumentu. Z **Vpiši popravke v dokument** se popravki zapišejo v prevedeno datoteko.
 
-Prevedeni dokumenti ostanejo na seznamu tudi po zaprtju programa. Če pred prevodom želiš potrditi strokovne izraze, obkljukaj **Pred prevodom mi pokaži strokovne izraze**.
+Prevedeni dokumenti ostanejo na seznamu tudi po zaprtju programa. Če pred prevodom želiš potrditi strokovne izraze, vklopi **Pred prevodom mi pokaži strokovne izraze**.
 
-**Besedilo:** prevod krajšega besedila, ki ga prilepiš, na primer povzetka ali vprašanja iz vprašalnika.
+**Krajše besedilo:** prevod krajšega besedila, ki ga prilepiš, na primer povzetka ali vprašanja iz vprašalnika.
 
-**Izrazi:** vgrajeni izrazi za psihologijo in tvoj slovarček. Če izraz v tabeli popraviš, se shrani v tvoj slovarček in ima od takrat prednost. Seznam lahko uvoziš iz Excela (shranjen kot CSV).
+**Strokovni izrazi:** vgrajeni izrazi za psihologijo in tvoj slovarček. Če izraz v tabeli popraviš, se shrani v tvoj slovarček in ima od takrat prednost. Seznam lahko uvoziš iz Excela (shranjen kot CSV).
 
 **Nastavitve:** povezava s Claudom, model, dodatna navodila za prevod, mapa za prevode.
 
-Če se prevajanje prekine, klikni Prevedi še enkrat. Že prevedeni odstavki so shranjeni in se ne prevajajo znova.
+Če se prevajanje prekine, klikni **Prevedi** še enkrat. Že prevedeni odstavki so shranjeni in se ne prevajajo znova.
 
 ## Od kod prevodi in izrazi
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import tempfile
 import threading
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
@@ -10,7 +11,7 @@ from typing import Callable
 
 from .claude import MODELI, RAZLICICA_NAVODIL, RAZLICICA_PREGLEDA, NapakaPovezave, Preklicano, Zavrnjeno
 from .delo import PREGLED, Delo, Vrstica
-from .formati import ZAKLEP, NapakaDatoteke, odpri
+from .formati import PRIPIS, ZAKLEP, NapakaDatoteke, odpri
 from .formati.txt import Txt
 from .preverjanje import opozorila_o_izrazih
 from .segment import Segment, brez_oznak, manjkajoce_stevilke, napacen_jezik, napake, nepopoln, popravi, vsebinske_napake
@@ -104,6 +105,7 @@ class Naloga:
         skeni = list(getattr(dok, "skeni", ()))
         if not dok.segmenti and not skeni:
             raise NapakaDatoteke("V datoteki ni besedila za prevod.")
+        mapa = self._mapa()
         self._preveri_preklic()
         self.pripravi(*self._izrazi(dok.segmenti, bool(skeni)))
         self._skupaj = obseg_dokumenta(dok)
@@ -112,14 +114,25 @@ class Naloga:
         self._segmenti(dok.segmenti)
         self._preveri_preklic()
         self.javi("Sestavljam dokument", 1)
-        mapa = Path(self.m.izhodna_mapa) if self.m.izhodna_mapa and Path(self.m.izhodna_mapa).is_dir() else self.pot.parent
         with ZAKLEP:
-            datoteke = dok.shrani(mapa, f"{self.pot.stem} (slovensko)")
+            datoteke = dok.shrani(mapa, self.pot.stem + PRIPIS)
         delo = Delo(self.pot, datoteke, [Vrstica.iz_segmenta(s) for s in dok.segmenti], self.m.pdf_izhod, self.podrocje, self.m.navodila,
                     self.izrazi, self.strokovni, getattr(dok, "sken_bloki", {}), dok.opozorila + self.opozorila)
         if self.m.pregled and delo.vrstice:
             self._drugi_pregled(delo)
         return Rezultat(delo, self.znakov)
+
+    def _mapa(self) -> Path:
+        """Mapa za prevod. Da vanjo ni mogoče pisati, moramo vedeti pred prevodom, ne po njem."""
+        mapa = self.pot.parent
+        if self.m.izhodna_mapa:
+            if Path(self.m.izhodna_mapa).is_dir():
+                mapa = Path(self.m.izhodna_mapa)
+            else:
+                self.opozorila.append(f"Mape {self.m.izhodna_mapa} ni, zato je prevod shranjen ob izvirniku.")
+        with tempfile.TemporaryFile(dir=mapa):
+            pass
+        return mapa
 
     def pripravi(self, podrocje: str, izrazi, strokovni):
         """izrazi so obvezni (uporabnikovi in potrjeni), strokovni so običajni v stroki in veljajo, kadar ustrezajo pomenu."""

@@ -1,92 +1,24 @@
-"""Videz programa in gradniki, ki jih uporablja več oken."""
+"""Gradniki, ki jih uporablja več oken. Barve, slog in ikone so v videz.py."""
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, Qt, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPalette, QPen, QPixmap
+from PySide6.QtCore import QRectF, Qt, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QPainter
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QProgressBar, QPushButton, QRadioButton, QSizePolicy,
-    QVBoxLayout, QWidget,
+    QApplication, QButtonGroup, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QPlainTextEdit, QProgressBar, QPushButton,
+    QRadioButton, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from . import IME
 from .formati import KONCNICE
 from .narocnina import UKAZ
-from .shramba import mapa_podatkov
+from .videz import BARVE, narisi, narisi_znak
 
 KONZOLA = "https://platform.claude.com/settings/keys"
-
-SLOG = """
-* {{ font-size: 14px; }}
-QMainWindow, QDialog, QTabWidget::pane, QScrollArea, #platno {{ background: {ozadje}; border: none; }}
-QLabel {{ color: {crke}; background: transparent; }}
-QCheckBox {{ spacing: 8px; padding: 2px 0; }}
-QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid {tiho}; border-radius: 4px; background: {polje}; }}
-QCheckBox::indicator:focus {{ border: 2px solid {poudarek}; }}
-QCheckBox::indicator:checked {{ background: {poudarek}; border-color: {poudarek}; image: url("{kljukica}"); }}
-QCheckBox::indicator:checked:disabled {{ background: {tiho}; border-color: {tiho}; }}
-QRadioButton {{ spacing: 8px; padding: 2px 0; font-weight: 600; }}
-QRadioButton::indicator {{ width: 14px; height: 14px; border: 1px solid {tiho}; border-radius: 8px; background: {polje}; margin: 1px; }}
-QRadioButton::indicator:focus {{ border: 2px solid {poudarek}; margin: 0; }}
-QRadioButton::indicator:checked {{ width: 6px; height: 6px; border: 5px solid {poudarek}; }}
-#naslov {{ font-size: 21px; font-weight: 600; }}
-#tiho {{ color: {tiho}; }}
-#napaka {{ color: {napaka}; }}
-#odlaganje {{ background: {kartica}; border: 2px dashed {rob}; border-radius: 12px; }}
-#odlaganje[nad="true"] {{ border-color: {poudarek}; }}
-#kartica {{ background: {kartica}; border: 1px solid {rob}; border-radius: 10px; }}
-QPushButton {{ background: {kartica}; color: {crke}; border: 1px solid {rob}; border-radius: 8px; padding: 8px 14px; }}
-QPushButton:hover {{ border-color: {poudarek}; }}
-QPushButton:focus {{ border: 2px solid {poudarek}; padding: 7px 13px; }}
-QPushButton:disabled {{ color: {tiho}; }}
-#glavni {{ background: {poudarek}; color: {na_poudarku}; border-color: {poudarek}; font-weight: 600; padding: 10px 22px; }}
-#glavni:focus {{ border: 2px solid {crke}; padding: 9px 21px; }}
-#glavni:disabled {{ background: {rob}; border-color: {rob}; color: {tiho}; }}
-#drugi {{ color: {poudarek}; border-color: {poudarek}; font-weight: 600; }}
-#drugi:disabled {{ color: {tiho}; border-color: {rob}; }}
-#povezava {{ border: none; background: transparent; color: {poudarek}; padding: 4px 6px; }}
-#povezava:focus {{ border: 1px solid {poudarek}; padding: 3px 5px; }}
-QLineEdit, QPlainTextEdit, QTextEdit, QTableView {{ background: {polje}; color: {crke}; border: 1px solid {rob}; border-radius: 8px; padding: 6px 8px; selection-background-color: {poudarek}; selection-color: {na_poudarku}; }}
-QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QTableView:focus {{ border: 1px solid {poudarek}; }}
-QComboBox {{ background: {polje}; color: {crke}; border: 1px solid {rob}; border-radius: 8px; padding: 7px 10px; }}
-QComboBox:hover, QComboBox:focus {{ border-color: {poudarek}; }}
-QComboBox:disabled {{ color: {tiho}; }}
-QComboBox QLineEdit {{ border: none; padding: 0; background: transparent; }}
-QComboBox::drop-down {{ border: none; width: 30px; }}
-QComboBox::down-arrow {{ image: url("{puscica}"); width: 12px; height: 12px; }}
-QComboBox QAbstractItemView {{ background: {kartica}; color: {crke}; border: 1px solid {rob}; selection-background-color: {izbrano}; selection-color: {crke}; outline: none; }}
-QComboBox QAbstractItemView::item {{ min-height: 30px; padding: 0 8px; }}
-QScrollBar:vertical {{ background: transparent; width: 12px; margin: 0; }}
-QScrollBar::handle:vertical {{ background: {drsnik}; border-radius: 4px; min-height: 36px; margin: 2px; }}
-QScrollBar::handle:vertical:hover {{ background: {tiho}; }}
-QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ background: none; border: none; height: 0; }}
-#okvir {{ background: {kartica}; border: 1px solid {rob}; border-radius: 10px; }}
-#odsek {{ font-size: 16px; font-weight: 600; }}
-#opozorilo {{ color: {opozorilo}; font-weight: 600; }}
-#nalepka {{ color: {opozorilo}; border: 1px solid {opozorilo}; border-radius: 9px; padding: 1px 8px; font-size: 12px; }}
-QMenu {{ background: {kartica}; color: {crke}; border: 1px solid {rob}; padding: 4px; }}
-QMenu::item {{ padding: 7px 22px 7px 12px; border-radius: 6px; }}
-QMenu::item:selected {{ background: {poudarek}; color: {na_poudarku}; }}
-QMenu::item:disabled {{ color: {tiho}; }}
-QPushButton::menu-indicator {{ width: 0; }}
-QSplitter::handle {{ background: {ozadje}; }}
-QTableView {{ padding: 0; gridline-color: {rob}; selection-background-color: {izbrano}; selection-color: {crke}; outline: none; }}
-QTableView::item {{ padding: 0 8px; }}
-QTableView QLineEdit {{ border-radius: 0; padding: 0 4px; }}
-QHeaderView::section {{ background: {kartica}; color: {tiho}; border: none; border-bottom: 1px solid {rob}; padding: 8px; }}
-QTabBar {{ background: {ozadje}; }}
-QTabBar::tab {{ background: transparent; color: {tiho}; padding: 10px 16px; border-bottom: 2px solid transparent; }}
-QTabBar::tab:selected {{ color: {crke}; border-bottom-color: {poudarek}; }}
-QTabBar::tab:focus {{ color: {poudarek}; }}
-QProgressBar {{ background: {rob}; border: none; border-radius: 3px; max-height: 6px; min-height: 6px; }}
-QProgressBar::chunk {{ background: {poudarek}; border-radius: 3px; }}
-"""
-SVETLO = dict(ozadje="#f6f7f8", kartica="#ffffff", polje="#ffffff", crke="#1c2430", tiho="#5b6675", rob="#d5dae1",
-              poudarek="#0b6e63", na_poudarku="#ffffff", napaka="#b3261e", opozorilo="#8a5300", izbrano="#d8ebe8", drsnik="#b9c1cb")
-TEMNO = dict(ozadje="#15181c", kartica="#1e2227", polje="#1a1e23", crke="#e8ebef", tiho="#9aa5b3", rob="#363c45",
-             poudarek="#4cc2b0", na_poudarku="#08231f", napaka="#ff9d94", opozorilo="#f0b95a", izbrano="#22423d", drsnik="#4a525d")
+DOBROIMETJE = "https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans"
+VRSTE = {".pdf": ("PDF", "pdf"), ".docx": ("W", "word"), ".docm": ("W", "word"), ".pptx": ("P", "powerpoint"), ".pptm": ("P", "powerpoint"), ".ppsx": ("P", "powerpoint"),
+         ".epub": ("EPUB", "epub")}
 
 
 def napis(besedilo="", ime="", prelom=True) -> QLabel:
@@ -121,8 +53,21 @@ def nastavi_napis(n: QLabel, besedilo: str, ime: str):
     n.style().polish(n)
 
 
+def nastavi_lastnost(w: QWidget, ime: str, vrednost: bool):
+    w.setProperty(ime, vrednost)
+    for del_ in (w, *w.findChildren(QLabel)):       # slog napisov v okviru je odvisen od lastnosti okvira
+        del_.style().unpolish(del_)
+        del_.style().polish(del_)
+
+
 def odpri_pot(pot: Path):
     QDesktopServices.openUrl(QUrl.fromLocalFile(str(pot)))
+
+
+def velikost_okna(okno: QWidget, sirina: int, visina: int):
+    """Okno odpre tako, da na prenosniku ne sega čez rob zaslona."""
+    prostor = okno.screen().availableGeometry()
+    okno.resize(min(sirina, prostor.width() - 40), min(visina, prostor.height() - 60))
 
 
 def dolarjev(znesek: float) -> str:
@@ -139,65 +84,206 @@ def obseg(od: float, do: float) -> str:
     return f"približno {od:.2f} do {do:.2f} $".replace(".", ",")
 
 
-def ikona() -> QIcon:
-    slika = QPixmap(256, 256)
-    slika.fill(Qt.transparent)
-    p = QPainter(slika)
-    p.setRenderHint(QPainter.Antialiasing)
-    p.setPen(Qt.NoPen)
-    p.setBrush(QColor("#0b6e63"))
-    p.drawRoundedRect(8, 8, 240, 240, 52, 52)
-    p.setPen(QColor("#ffffff"))
-    pisava = QFont()
-    pisava.setPixelSize(170)
-    pisava.setBold(True)
-    p.setFont(pisava)
-    p.drawText(slika.rect(), Qt.AlignCenter, "Š")
-    p.end()
-    return QIcon(slika)
+class PoljeBesedila(QPlainTextEdit):
+    """Datoteke, spuščene na polje, prepusti oknu, namesto da bi vanj vpisalo njihovo pot."""
+
+    def __init__(self, besedilo="", ime=""):
+        super().__init__(besedilo)
+        self.setObjectName(ime)
+        self.setTabChangesFocus(True)
+
+    def canInsertFromMimeData(self, vir):
+        return not vir.hasUrls() and super().canInsertFromMimeData(vir)
 
 
-def nastavi_barve(app, b):
-    """Potrditvena polja, sezname in drsnike riše slog Fusion po paleti, ostalo SLOG."""
-    paleta = QPalette()
-    for vloge, barva in (((QPalette.Window, QPalette.AlternateBase), "ozadje"), ((QPalette.Base,), "polje"), ((QPalette.Button, QPalette.ToolTipBase), "kartica"),
-                         ((QPalette.WindowText, QPalette.Text, QPalette.ButtonText, QPalette.ToolTipText), "crke"), ((QPalette.PlaceholderText,), "tiho"),
-                         ((QPalette.Highlight, QPalette.Link, QPalette.Accent), "poudarek"), ((QPalette.HighlightedText,), "na_poudarku")):
-        for vloga in vloge:
-            paleta.setColor(vloga, QColor(b[barva]))
-    for vloga in (QPalette.WindowText, QPalette.Text, QPalette.ButtonText):
-        paleta.setColor(QPalette.Disabled, vloga, QColor(b["tiho"]))
-    app.setPalette(paleta)
-    slike = {}
-    for ime, barva, sirina, tocke in (("kljukica", "na_poudarku", 7, ((10, 25), (20, 35), (38, 14))), ("puscica", "tiho", 6, ((8, 17), (24, 33), (40, 17)))):
-        slika = QPixmap(48, 48)
-        slika.fill(Qt.transparent)
-        p = QPainter(slika)
+class Skrajsano(QLabel):
+    """Predolg napis v eni vrstici skrajša na sredini, da ostane viden tudi konec imena datoteke."""
+
+    def __init__(self, besedilo, ime=""):
+        super().__init__(besedilo)
+        self.setObjectName(ime)
+        self.setTextFormat(Qt.PlainText)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setPen(self.palette().windowText().color())
+        p.drawText(self.rect(), Qt.AlignLeft | Qt.AlignVCenter, self.fontMetrics().elidedText(self.text(), Qt.ElideMiddle, self.width()))
+
+
+class Ikona(QWidget):
+    def __init__(self, ime: str, velikost=22, barva="poudarek"):
+        super().__init__()
+        self.ime, self.barva = ime, barva
+        self.setFixedSize(velikost, velikost)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.setPen(QPen(QColor(b[barva]), sirina, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-        p.drawPolyline([QPoint(*t) for t in tocke])
-        p.end()
-        pot = mapa_podatkov() / f"{ime}.png"
-        slika.save(str(pot))
-        slike[ime] = pot.as_posix()
-    app.setStyleSheet(SLOG.format(**b, **slike))
+        narisi(p, self.ime, QRectF(self.rect()), BARVE[self.barva])
 
 
-def pripravi_aplikacijo() -> QApplication:
-    app = QApplication.instance() or QApplication(sys.argv[:1])
-    app.setApplicationName(IME)
-    app.setStyle("Fusion")
-    app.setWindowIcon(ikona())
+class IkonaDatoteke(QWidget):
+    """List papirja z oznako vrste datoteke."""
 
-    def obarvaj(*_):
-        temno = app.styleHints().colorScheme() == Qt.ColorScheme.Dark
-        nastavi_barve(app, TEMNO if temno else SVETLO)
-    app.styleHints().colorSchemeChanged.connect(obarvaj)
-    obarvaj()
-    return app
+    def __init__(self, pot: Path):
+        super().__init__()
+        self.oznaka, self.barva = VRSTE.get(pot.suffix.lower(), ("TXT", "txt"))
+        self.setFixedSize(38, 44)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        barva = QColor(BARVE[self.barva])
+        ozadje = QColor(barva)
+        ozadje.setAlpha(34)
+        p.setPen(Qt.NoPen)
+        p.setBrush(ozadje)
+        p.drawRoundedRect(QRectF(self.rect()), 9, 9)
+        pisava = p.font()
+        pisava.setBold(True)
+        pisava.setPixelSize(20 if len(self.oznaka) == 1 else 13 if len(self.oznaka) == 3 else 11)
+        p.setFont(pisava)
+        p.setPen(barva)
+        p.drawText(self.rect(), Qt.AlignCenter, self.oznaka)
 
 
-# ---------- gradniki ----------
+# ---------- krmilo ob levem robu ----------
+
+class KrmilniGumb(QPushButton):
+    def __init__(self, ikona: str, besedilo: str):
+        super().__init__(besedilo)
+        self.ikona, self.besedilo = ikona, besedilo
+        self.setObjectName("krmilni")
+        self.setCheckable(True)
+        self.setAccessibleName(besedilo)
+
+    def strni(self, da):
+        self.setText("" if da else self.besedilo)
+        self.setToolTip(self.besedilo if da else "")
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setOpacity(1 if self.isEnabled() else 0.45)
+        narisi(p, self.ikona, QRectF(13, (self.height() - 20) / 2, 20, 20), BARVE["poudarek" if self.isChecked() else "tiho"])
+
+
+class StanjePovezave(QPushButton):
+    """Ali je program povezan in kako se plačuje; klik odpre nastavitve."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("stanje")
+        self.povezano, self.vrstici, self.strnjeno = False, ("", ""), False
+        self.setFixedHeight(54)
+
+    def pokazi(self, povezano, prva, druga):
+        self.povezano, self.vrstici = povezano, (prva, druga)
+        self.setAccessibleName(f"{prva}. {druga}")
+        self.setToolTip(f"{prva}. {druga}")
+        self.update()
+
+    def strni(self, da):
+        self.strnjeno = da
+        self.update()
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(BARVE["poudarek" if self.povezano else "opozorilo"]))
+        if self.strnjeno:
+            sredina = QRectF(self.rect()).center()
+            p.drawEllipse(QRectF(sredina.x() + 6, sredina.y() - 15, 9, 9))
+            return narisi(p, "povezava", QRectF(sredina.x() - 11, sredina.y() - 9, 20, 20), BARVE["tiho"])
+        p.drawEllipse(QRectF(13, 14, 9, 9))
+        pisava = p.font()
+        for besedilo, y, piksli, krepko, barva in ((self.vrstici[0], 8, 13, True, "crke"), (self.vrstici[1], 27, 12, False, "tiho")):
+            pisava.setPixelSize(piksli)
+            pisava.setBold(krepko)
+            p.setFont(pisava)
+            p.setPen(QColor(BARVE[barva]))
+            p.drawText(QRectF(30, y, self.width() - 36, 20), Qt.AlignLeft | Qt.AlignVCenter, besedilo)
+
+
+class Znak(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setFixedSize(34, 34)
+
+    def paintEvent(self, _):
+        narisi_znak(QPainter(self), QRectF(self.rect()))
+
+
+class Zavihki(QWidget):
+    """Strani programa z izbiro ob levem robu. V ozkem oknu ostanejo samo ikone."""
+    SIROKO, OZKO, MEJA = 214, 66, 860
+
+    def __init__(self):
+        super().__init__()
+        self.krmilo, self.strani = QFrame(objectName="krmilo"), QStackedWidget()
+        self.skupina, self.gumbi = QButtonGroup(self), []
+        v = QVBoxLayout(self.krmilo)
+        v.setContentsMargins(10, 16, 10, 12)
+        v.setSpacing(4)
+        glava = QHBoxLayout()
+        glava.setContentsMargins(6, 0, 0, 0)
+        glava.setSpacing(10)
+        glava.addWidget(Znak())
+        self.ime = napis("Prevajalnik", "odsek", False)
+        glava.addWidget(self.ime)
+        glava.addStretch()
+        v.addLayout(glava)
+        v.addSpacing(16)
+        self.seznam = QVBoxLayout()
+        self.seznam.setSpacing(4)
+        v.addLayout(self.seznam)
+        v.addStretch()
+        self.stanje = StanjePovezave()
+        v.addWidget(self.stanje)
+        h = QHBoxLayout(self)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(0)
+        h.addWidget(self.krmilo)
+        h.addWidget(self.strani, 1)
+        self.skupina.idClicked.connect(self.setCurrentIndex)
+
+    def addTab(self, vsebina, ikona, ime):
+        g = KrmilniGumb(ikona, ime)
+        self.skupina.addButton(g, len(self.gumbi))
+        self.gumbi.append(g)
+        self.seznam.addWidget(g)
+        self.strani.addWidget(vsebina)
+        QWidget.setTabOrder(self.gumbi[-2] if len(self.gumbi) > 1 else self.krmilo, g)
+        QWidget.setTabOrder(g, self.stanje)
+        g.setChecked(len(self.gumbi) == 1)
+
+    def count(self):
+        return self.strani.count()
+
+    def currentIndex(self):
+        return self.strani.currentIndex()
+
+    def setCurrentIndex(self, i):
+        self.gumbi[i].setChecked(True)
+        self.strani.setCurrentIndex(i)
+
+    def setTabEnabled(self, i, da):
+        self.gumbi[i].setEnabled(da)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        ozko = self.width() < self.MEJA
+        self.krmilo.setFixedWidth(self.OZKO if ozko else self.SIROKO)
+        self.ime.setVisible(not ozko)
+        for g in (*self.gumbi, self.stanje):
+            g.strni(ozko)
+
+
+# ---------- dokumenti ----------
 
 class Odlaganje(QFrame):
     """Polje, kamor povlečeš datoteke. Spustiš jih lahko kamor koli v okno."""
@@ -207,35 +293,54 @@ class Odlaganje(QFrame):
         super().__init__()
         self.setObjectName("odlaganje")
         v = QVBoxLayout(self)
+        v.setContentsMargins(20, 26, 20, 26)
         v.setSpacing(6)
-        self.veliki = napis("Sem povleci angleške članke ali druge datoteke")
-        self.veliki.setAlignment(Qt.AlignCenter)
-        self.veliki.setStyleSheet("font-size: 17px; font-weight: 600;")
-        self.mali = napis("PDF, Word, PowerPoint, knjige EPUB in besedilo TXT", "tiho")
-        self.mali.setAlignment(Qt.AlignCenter)
-        v.addWidget(self.veliki)
-        v.addWidget(self.mali)
-        self.gumb = gumb("Izberi datoteke", self.izberi)
+        v.addWidget(Ikona("odlozi", 44), 0, Qt.AlignCenter)
+        v.addSpacing(4)
+        for besedilo, ime in (("Sem povleci angleške članke ali druge datoteke", "odsek"), ("PDF, Word, PowerPoint, knjige EPUB in besedilo TXT", "tiho")):
+            n = napis(besedilo, ime)
+            n.setAlignment(Qt.AlignCenter)
+            v.addWidget(n)
+        v.addSpacing(8)
+        self.gumb = gumb("Izberi datoteke", self.izberi, "drugi", "Ctrl + O")
         v.addWidget(self.gumb, 0, Qt.AlignCenter)
-        self.strni(False)
-
-    def strni(self, da):
-        """Ko je na seznamu že kaj, polje prepusti prostor datotekam."""
-        self.veliki.setVisible(not da)
-        self.mali.setVisible(not da)
-        self.gumb.setText("Dodaj datoteke ali jih povleci sem" if da else "Izberi datoteke")
-        rob = 8 if da else 26
-        self.layout().setContentsMargins(20, rob, 20, rob)
 
     def izberi(self):
         vzorec = " ".join("*" + k for k in KONCNICE)
-        poti, _ = QFileDialog.getOpenFileNames(self, "Izberi datoteke za prevod", "", f"Dokumenti ({vzorec});;Vse datoteke (*)")
+        poti, _ = QFileDialog.getOpenFileNames(self.window(), "Izberi datoteke za prevod", "", f"Dokumenti ({vzorec});;Vse datoteke (*)")
         if poti:
             self.datoteke.emit([Path(p) for p in poti])
 
-    def nad(self, da):
-        self.setProperty("nad", da)
-        self.style().polish(self)
+
+class Spusti(QWidget):
+    """Med vlečenjem datotek prekrije okno in pokaže, da jih lahko spustiš kamor koli."""
+
+    def __init__(self, stars):
+        super().__init__(stars)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.hide()
+
+    def pokazi(self):
+        self.setGeometry(self.parentWidget().rect())
+        self.raise_()
+        self.show()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        ozadje = QColor(BARVE["izbrano"])
+        ozadje.setAlpha(250)
+        p.fillRect(self.rect(), ozadje)
+        p.setPen(QColor(BARVE["poudarek"]))
+        okvir = QRectF(self.rect()).adjusted(16, 16, -16, -16)
+        p.drawRoundedRect(okvir, 16, 16)
+        sredina = okvir.center()
+        narisi(p, "odlozi", QRectF(sredina.x() - 32, sredina.y() - 62, 64, 64), BARVE["poudarek"])
+        pisava = p.font()
+        pisava.setPixelSize(20)
+        pisava.setBold(True)
+        p.setFont(pisava)
+        p.drawText(okvir.adjusted(0, 60, 0, 0), Qt.AlignCenter, "Spusti datoteke za prevod")
 
 
 class Kartica(QFrame):
@@ -248,14 +353,13 @@ class Kartica(QFrame):
         super().__init__()
         self.setObjectName("okvir")
         self.pot, self.dokument, self.stanje = pot, None, "berem"
-        self.id_dela, self.datoteke = None, []
+        self.id_dela, self.datoteke, self.branje = None, [], None
         mreza = QGridLayout(self)
-        mreza.setContentsMargins(14, 11, 12, 11)
-        mreza.setVerticalSpacing(6)
-        ime = napis(pot.name)
-        ime.setStyleSheet("font-weight: 600;")
+        mreza.setContentsMargins(14, 12, 12, 12)
+        mreza.setHorizontalSpacing(13)
+        mreza.setVerticalSpacing(5)
+        ime = Skrajsano(pot.name, "krepko")
         ime.setToolTip(str(pot))
-        ime.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.nalepka = napis("", "nalepka", False)
         self.nalepka.hide()
         self.opis = napis("Berem …", "tiho")
@@ -266,16 +370,18 @@ class Kartica(QFrame):
         self.vrstica.setRange(0, 1000)
         self.vrstica.hide()
         self.gumbi = QHBoxLayout()
-        self.gumbi.setSpacing(6)
+        self.gumbi.setSpacing(8)
+        self.gumbi.setContentsMargins(0, 4, 0, 0)
         self.brisi = gumb("Odstrani", lambda: self.odstrani.emit(self), "povezava")
         self.brisi.setAccessibleName(f"Odstrani {pot.name}")
-        mreza.addWidget(ime, 0, 0)
-        mreza.addWidget(self.nalepka, 0, 1, Qt.AlignRight | Qt.AlignVCenter)
-        mreza.addWidget(self.brisi, 0, 2, Qt.AlignRight | Qt.AlignTop)
-        mreza.addWidget(self.opis, 1, 0, 1, 3)
-        mreza.addWidget(self.vrstica, 2, 0, 1, 3)
-        mreza.addLayout(self.gumbi, 3, 0, 1, 3)
-        mreza.setColumnStretch(0, 1)
+        mreza.addWidget(IkonaDatoteke(pot), 0, 0, 2, 1, Qt.AlignTop)
+        mreza.addWidget(ime, 0, 1)
+        mreza.addWidget(self.nalepka, 0, 2, Qt.AlignRight | Qt.AlignVCenter)
+        mreza.addWidget(self.brisi, 0, 3, Qt.AlignRight | Qt.AlignTop)
+        mreza.addWidget(self.opis, 1, 1, 1, 3)
+        mreza.addWidget(self.vrstica, 2, 1, 1, 3)
+        mreza.addLayout(self.gumbi, 3, 1, 1, 3)
+        mreza.setColumnStretch(1, 1)
 
     def nastavi(self, stanje, besedilo, napaka=False):
         self.stanje = stanje
@@ -307,13 +413,19 @@ class Kartica(QFrame):
         if p["za_preverjanje"]:
             self.nalepka.setText(f"za preverjanje: {p['za_preverjanje']}")
             self.nalepka.show()
+        self.gumbi.addWidget(gumb("Odpri prevod", self._odpri, "drugi"))
         if p["za_pregled"]:
-            self.gumbi.addWidget(gumb("Preglej in popravi", lambda: self.preglej.emit(self), "drugi"))
-        self.gumbi.addWidget(gumb("Odpri prevod", lambda: odpri_pot(self.datoteke[0])))
-        self.gumbi.addWidget(gumb("Odpri mapo", lambda: odpri_pot(self.datoteke[0].parent)))
+            self.gumbi.addWidget(gumb("Preglej in popravi", lambda: self.preglej.emit(self)))
         self.gumbi.addStretch()
         self.gumbi.addWidget(gumb_z_menijem("Več", [
-            ("Prevedi znova", lambda: self.znova.emit(self)), ("Odstrani s seznama", lambda: self.odstrani.emit(self))]))
+            ("Odpri mapo", lambda: odpri_pot(self.datoteke[0].parent)), ("Prevedi znova", lambda: self.znova.emit(self)),
+            ("Odstrani s seznama", lambda: self.odstrani.emit(self))], "povezava"))
+
+    def _odpri(self):
+        if self.datoteke[0].exists():
+            return odpri_pot(self.datoteke[0])
+        nastavi_napis(self.opis, f"Datoteke »{self.datoteke[0].name}« ni več v mapi {self.datoteke[0].parent}. Če jo želiš nazaj, izberi Več in Prevedi znova; "
+                                 "že prevedeno besedilo je shranjeno.", "napaka")
 
     def _pobrisi_gumbe(self):
         while self.gumbi.count():
@@ -322,43 +434,147 @@ class Kartica(QFrame):
                 w.deleteLater()
 
 
-class VnosNarocnine(QWidget):
-    """Koraki do povezave z naročnino. Prijava poteka v Claude Code in brskalniku, program je ne vidi."""
+# ---------- povezava s Claudom ----------
+
+def korak(stevilka: int, besedilo: str) -> tuple[QHBoxLayout, QLabel]:
+    h = QHBoxLayout()
+    h.setSpacing(10)
+    krog = napis(str(stevilka), "korak", False)
+    krog.setFixedSize(24, 24)
+    krog.setAlignment(Qt.AlignCenter)
+    opis = napis(besedilo)
+    opis.setMinimumHeight(24)
+    opis.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+    h.addWidget(krog, 0, Qt.AlignTop)
+    h.addWidget(opis, 1)
+    return h, opis
+
+
+class Vnos(QWidget):
+    """Koraki do povezave. Vsebina vrstice je poravnana z besedilom koraka."""
+
+    def __init__(self):
+        super().__init__()
+        zunanji = QVBoxLayout(self)
+        zunanji.setContentsMargins(0, 6, 0, 2)
+        zunanji.setSpacing(9)
+        self.koraki = QWidget()
+        self.v = QVBoxLayout(self.koraki)
+        self.v.setContentsMargins(0, 0, 0, 0)
+        self.v.setSpacing(9)
+        zunanji.addWidget(self.koraki)
+
+    def korak(self, stevilka, besedilo) -> QLabel:
+        vrsta, opis = korak(stevilka, besedilo)
+        self.v.addLayout(vrsta)
+        return opis
+
+    def vrsta(self, *gradniki, pod_koraki=False):
+        """Polje ali napis zavzame vso širino, gumbi pa samo svojo."""
+        h = QHBoxLayout()
+        h.setContentsMargins(34, 0, 0, 0)
+        for g in gradniki:
+            h.addWidget(g, int(not isinstance(g, QPushButton)))
+        if all(isinstance(g, QPushButton) for g in gradniki):
+            h.addStretch()
+        (self.layout() if pod_koraki else self.v).addLayout(h)
+
+    def pokazi(self, besedilo, napaka=False, dela=False):
+        nastavi_napis(self.stanje, besedilo, "napaka" if napaka else "tiho" if dela else "uspeh")
+        self.stanje.setVisible(bool(besedilo))
+        self.gumb.setEnabled(not dela)
+
+
+class VnosNarocnine(Vnos):
+    """Prijava poteka v Claude Code in brskalniku, program je ne vidi."""
     preveri = Signal()
 
     def __init__(self):
         super().__init__()
-        v = QVBoxLayout(self)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(8)
-        v.addWidget(napis("1. Kopiraj ukaz. Namesti program Claude Code podjetja Anthropic in odpre prijavo.", "tiho"))
-        vrsta = QHBoxLayout()
+        self.korak(1, "Kopiraj ukaz. Namesti program Claude Code podjetja Anthropic in odpre prijavo.")
         self.ukaz = QLineEdit(UKAZ)
         self.ukaz.setReadOnly(True)
         self.ukaz.setCursorPosition(0)
         self.ukaz.setAccessibleName("Ukaz za namestitev in prijavo")
-        vrsta.addWidget(self.ukaz, 1)
         self.kopiraj = gumb("Kopiraj ukaz", self._kopiraj)
-        vrsta.addWidget(self.kopiraj)
-        v.addLayout(vrsta)
+        self.vrsta(self.ukaz, self.kopiraj)
         okno = "V meniju Start poišči Windows PowerShell in ga odpri" if sys.platform == "win32" else "Odpri Terminal (pritisni ⌘ in preslednico, nato vpiši Terminal)"
-        v.addWidget(napis(f"2. {okno}. Prilepi ukaz in pritisni Enter.<br>3. V brskalniku, ki se odpre, se prijavi z računom, na katerem imaš naročnino.<br>"
-                          "4. Vrni se sem in klikni:", "tiho"))
-        vrsta = QHBoxLayout()
-        self.gumb = gumb("Preveri povezavo", self.preveri.emit)
-        vrsta.addWidget(self.gumb)
+        self.korak(2, f"{okno}. Prilepi ukaz in pritisni Enter.")
+        self.korak(3, "V brskalniku, ki se odpre, se prijavi z računom, na katerem imaš naročnino.")
+        self.korak(4, "Vrni se sem in klikni:")
+        self.gumb = gumb("Preveri povezavo", self.preveri.emit, "drugi")
         self.stanje = napis("", "tiho")
-        vrsta.addWidget(self.stanje, 1)
-        v.addLayout(vrsta)
+        self.stanje.hide()
+        self.navodila = gumb("Pokaži korake za povezavo", lambda: self.strni(False), "povezava")
+        self.vrsta(self.gumb, self.navodila, pod_koraki=True)
+        self.vrsta(self.stanje, pod_koraki=True)
+        self.strni(False)
+
+    def strni(self, povezano):
+        """Ko povezava deluje, korakov ni treba več gledati."""
+        self.koraki.setVisible(not povezano)
+        self.navodila.setVisible(povezano)
 
     def _kopiraj(self):
         self.ukaz.selectAll()
         QApplication.clipboard().setText(UKAZ)
         self.kopiraj.setText("Kopirano")
 
-    def pokazi(self, besedilo, napaka=False, dela=False):
-        nastavi_napis(self.stanje, besedilo, "napaka" if napaka else "tiho")
-        self.gumb.setEnabled(not dela)
+
+class VnosKljuca(Vnos):
+    """Trije koraki do ključa za Claude."""
+    shrani = Signal(str)
+
+    def __init__(self, kljuc: str):
+        super().__init__()
+        self.korak(1, f'Odpri <a href="{KONZOLA}">platform.claude.com</a>, ustvari račun in naloži dobroimetje (za začetek zadošča 5 $). Naročniki Max, Ultra '
+                      f'in Team lahko vsak mesec prevzamejo <a href="{DOBROIMETJE}">brezplačno dobroimetje</a>.').setOpenExternalLinks(True)
+        self.korak(2, "Klikni Create key in kopiraj ključ.")
+        self.korak(3, "Prilepi ga sem:")
+        self.polje = QLineEdit(kljuc)
+        self.polje.setEchoMode(QLineEdit.Password)
+        self.polje.setPlaceholderText("sk-ant-…")
+        self.polje.setAccessibleName("Ključ za Claude")
+        self.polje.returnPressed.connect(self._shrani)
+        self.gumb = gumb("Shrani in preveri", self._shrani, "drugi")
+        self.vrsta(self.polje, self.gumb)
+        self.stanje = napis("", "tiho")
+        self.stanje.hide()
+        self.vrsta(self.stanje)
+
+    def _shrani(self):
+        self.shrani.emit(self.polje.text().strip())
+
+
+class Izbira(QFrame):
+    """Kartica z izbirnim gumbom; izbereš jo s klikom kamor koli nanjo."""
+
+    def __init__(self, gumb_: QRadioButton, znacka: str, ime_znacke: str, opis: str, vnos: QWidget):
+        super().__init__()
+        self.setObjectName("izbira")
+        self.gumb, self.vnos = gumb_, vnos
+        v = QVBoxLayout(self)
+        v.setContentsMargins(16, 13, 16, 13)
+        v.setSpacing(7)
+        glava = QHBoxLayout()
+        glava.addWidget(gumb_)
+        glava.addSpacing(4)
+        glava.addWidget(napis(znacka, ime_znacke, False))
+        glava.addStretch()
+        v.addLayout(glava)
+        opis_ = napis(opis, "tiho")
+        opis_.setContentsMargins(26, 0, 0, 0)
+        v.addWidget(opis_)
+        v.addWidget(vnos)
+
+    def izberi(self, da):
+        self.vnos.setVisible(da)
+        self.setCursor(Qt.ArrowCursor if da else Qt.PointingHandCursor)
+        nastavi_lastnost(self, "izbrana", da)
+
+    def mouseReleaseEvent(self, e):
+        if not self.gumb.isChecked() and self.rect().contains(e.position().toPoint()):
+            self.gumb.click()
 
 
 class Povezava(QWidget):
@@ -369,69 +585,46 @@ class Povezava(QWidget):
         super().__init__()
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(6)
+        v.setSpacing(10)
         self.narocnina, self.kljuc = VnosNarocnine(), VnosKljuca(kljuc)
-        skupina, self.izbire = QButtonGroup(self), {}
-        for ime, naslov, opis, vnos in (
-                ("narocnina", "Z naročnino na Claude, brez doplačila", "Za naročnike Pro, Max, Ultra in Team. Šteje se v isto omejitev kot tvoji pogovori s Claudom. "
-                 "Ko jo dosežeš, se program ustavi in pove, kdaj lahko nadaljuješ.", self.narocnina),
-                ("kljuc", "S ključem, plačilo po porabi", "Za en članek približno od 0,7 do 1,5 dolarja. Točnejšo oceno vidiš pred vsakim prevodom.", self.kljuc)):
+        skupina, self.izbire, self.okviri = QButtonGroup(self), {}, {}
+        for ime, naslov, znacka, ime_znacke, opis, vnos in (
+                ("narocnina", "Z naročnino na Claude", "brez doplačila", "znacka", "Za naročnike Pro, Max, Ultra in Team. Šteje se v isto omejitev kot tvoji "
+                 "pogovori s Claudom. Ko jo dosežeš, se program ustavi in pove, kdaj lahko nadaljuješ.", self.narocnina),
+                ("kljuc", "S ključem", "plačilo po porabi", "znacka_tiha", "Za en članek približno od 0,7 do 1,5 dolarja. Točnejšo oceno vidiš pred vsakim prevodom.",
+                 self.kljuc)):
             izbira = self.izbire[ime] = QRadioButton(naslov)
+            izbira.setAccessibleName(f"{naslov}, {znacka}")
             skupina.addButton(izbira)
             izbira.toggled.connect(lambda da, i=ime: da and self.nacin.emit(i))
-            v.addWidget(izbira)
-            okvir = QWidget()
-            o = QVBoxLayout(okvir)
-            o.setContentsMargins(26, 0, 0, 8)
-            o.setSpacing(8)
-            o.addWidget(napis(opis, "tiho"))
-            o.addWidget(vnos)
-            v.addWidget(okvir)
+            self.okviri[ime] = Izbira(izbira, znacka, ime_znacke, opis, vnos)
+            v.addWidget(self.okviri[ime])
         self.izberi(izbran)
 
     def izberi(self, ime: str):
-        for i, vnos in (("narocnina", self.narocnina), ("kljuc", self.kljuc)):
+        for i, okvir in self.okviri.items():
             self.izbire[i].blockSignals(True)
             self.izbire[i].setChecked(i == ime)
             self.izbire[i].blockSignals(False)
-            vnos.setVisible(i == ime)
+            okvir.izberi(i == ime)
 
     def pokazi(self, besedilo, **kako):
         for vnos in (self.narocnina, self.kljuc):
             vnos.pokazi(besedilo, **kako)
 
 
-class VnosKljuca(QWidget):
-    """Trije koraki do ključa za Claude."""
-    shrani = Signal(str)
+class Odsek(QFrame):
+    """Kartica z ikono in naslovom v nastavitvah."""
 
-    def __init__(self, kljuc: str):
+    def __init__(self, ikona: str, naslov: str):
         super().__init__()
-        v = QVBoxLayout(self)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(8)
-        opis = napis(f'1. Odpri <a href="{KONZOLA}">platform.claude.com</a>, ustvari račun in naloži dobroimetje (za začetek zadošča 5 $).<br>'
-                     "2. Klikni Create key in kopiraj ključ.<br>3. Prilepi ga sem:", "tiho")
-        opis.setOpenExternalLinks(True)
-        v.addWidget(opis)
-        vrsta = QHBoxLayout()
-        self.polje = QLineEdit(kljuc)
-        self.polje.setEchoMode(QLineEdit.Password)
-        self.polje.setPlaceholderText("sk-ant-…")
-        self.polje.setAccessibleName("Ključ za Claude")
-        self.polje.returnPressed.connect(self._shrani)
-        vrsta.addWidget(self.polje, 1)
-        self.gumb = gumb("Shrani in preveri", self._shrani)
-        vrsta.addWidget(self.gumb)
-        v.addLayout(vrsta)
-        self.stanje = napis("", "tiho")
-        self.stanje.hide()
-        v.addWidget(self.stanje)
-
-    def _shrani(self):
-        self.shrani.emit(self.polje.text().strip())
-
-    def pokazi(self, besedilo, napaka=False, dela=False):
-        nastavi_napis(self.stanje, besedilo, "napaka" if napaka else "tiho")
-        self.stanje.setVisible(bool(besedilo))
-        self.gumb.setEnabled(not dela)
+        self.setObjectName("okvir")
+        self.v = QVBoxLayout(self)
+        self.v.setContentsMargins(18, 15, 18, 16)
+        self.v.setSpacing(10)
+        glava = QHBoxLayout()
+        glava.setSpacing(10)
+        glava.addWidget(Ikona(ikona))
+        glava.addWidget(napis(naslov, "odsek", False))
+        glava.addStretch()
+        self.v.addLayout(glava)
