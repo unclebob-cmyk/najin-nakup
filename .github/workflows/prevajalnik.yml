@@ -29,7 +29,8 @@ jobs:
           cache: pip
           cache-dependency-path: prevajalnik/requirements*.txt
       - run: pip install -r requirements-razvoj.txt
-      - run: python -m pytest -q testi
+      - run: python -X faulthandler -m pytest -q -rs -o faulthandler_timeout=90 testi       # če kateri obstane, izpiše, kje
+        timeout-minutes: 10
       - run: python sestavi.py
         env:
           QT_QPA_PLATFORM: offscreen

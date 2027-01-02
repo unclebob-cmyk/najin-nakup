@@ -235,7 +235,12 @@ tipka(VK_CONTROL, True); tipka(VK_C, True); QTest.qWait(50)
 try:
     if tipki() != (True, True):
         sys.exit(77)                    # okolje brez namizja
-    subprocess.run("clip", input="Resilience matters.", text=True, check=True)
+    clip = subprocess.Popen("clip", stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    clip.stdin.write(b"Resilience matters."); clip.stdin.close()
+    for _ in range(200):                # Qt mora medtem odgovarjati, sicer clip nanj čaka
+        QTest.qWait(10)
+        if clip.poll() is not None:
+            break
     QTest.qWait(50); tipka(VK_C, False); QTest.qWait(80); tipka(VK_C, True); QTest.qWait(80)
 finally:
     tipka(VK_C, False); tipka(VK_CONTROL, False)
@@ -246,9 +251,10 @@ sys.exit(prejeto != ["Resilience matters."])
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="samo Windows")
-def test_dvojni_ctrl_c_s_pravimi_tipkami():
-    r = subprocess.run([sys.executable, "-c", PRAVE_TIPKE], cwd=Path(__file__).parent.parent, env={**os.environ, "QT_QPA_PLATFORM": "windows"},
-                       capture_output=True, text=True, timeout=60)
-    if r.returncode == 77:
+def test_dvojni_ctrl_c_s_pravimi_tipkami(tmp_path):
+    with (tmp_path / "izpis.txt").open("w") as izpis:
+        izid = subprocess.run([sys.executable, "-X", "faulthandler", "-c", PRAVE_TIPKE], cwd=Path(__file__).parent.parent,
+                              env={**os.environ, "QT_QPA_PLATFORM": "windows"}, stdin=subprocess.DEVNULL, stdout=izpis, stderr=izpis, timeout=60).returncode
+    if izid == 77:
         pytest.skip("tipk ni mogoče pritisniti brez namizja")
-    assert r.returncode == 0, r.stdout + r.stderr
+    assert izid == 0, (tmp_path / "izpis.txt").read_text()
