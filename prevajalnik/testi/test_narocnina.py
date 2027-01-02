@@ -11,7 +11,8 @@ import pytest
 from prevajalnik import narocnina
 from prevajalnik.claude import NapakaPovezave, Preklicano, Zavrnjeno
 from prevajalnik.narocnina import NarocninaMotor
-from prevajalnik.prevod import Moznosti, prevedi_besedilo
+from prevajalnik.prevod import Moznosti, druge_moznosti, prevedi_besedilo
+from prevajalnik.segment import zamenjave
 from prevajalnik.shramba import Spomin
 
 ODSEK = [{"id": 1, "kind": "paragraph", "text": "The sample was small."}]
@@ -38,6 +39,15 @@ def test_prevod_z_narocnino_je_brez_stroska_in_brez_kljuca(claude):
     klic, = claude.klici()
     assert klic["kljuci"] == [] and klic["orodja"] == "" and klic["model"] == "claude-opus-5-6" and "translations" in klic["shema"]["properties"]
     assert "sample → vzorec" in klic["sistem"] and "č, š and ž" in klic["sistem"]
+
+
+def test_druge_moznosti_z_narocnino(claude):
+    prevod = "Prvi stavek. Vzorec je bil majhen. Tretji."
+    od = prevod.index("majhen")
+    (a, b), (moznost,) = druge_moznosti("First. The sample was small. Third.", prevod, od, od + 6, claude(), "psihologija", "", [("sample", "vzorec")])
+    assert (moznost.besede, moznost.razlaga, moznost.en, moznost.sl) == ("majčken", "pogovorno", "small", "majčken")
+    assert [prevod[a + x:a + y] for x, y, _ in zamenjave(prevod[a:b], moznost.poved)] == ["majhen"]       # presledki med povedmi ostanejo
+    assert "sample → vzorec" in claude.klici()[0]["sistem"]
 
 
 def test_skenirana_stran_gre_kot_slika(claude):

@@ -14,18 +14,19 @@ from PySide6.QtWidgets import (
 
 from .delavci import Opravilo
 from .delo import PREGLED, Delo
-from .formati import prosta_pot
+from .formati import ZAKLEP, NapakaDatoteke, prosta_pot
+from .formati.dvojno import dvojni_pdf
 from .gradniki import (
-    Dvojica, Ikona, IkonaDatoteke, IkonskiGumb, Opomba, PoljeBesedila, Segmenti, Skrajsano, crta, dodaj_meni, gumb, nastavi_napis, napis, odpri_pot, velikost_okna,
+    PRAZNA, Dvojica, Ikona, IkonaDatoteke, IkonskiGumb, Opomba, PoljeBesedila, Segmenti, Skrajsano, crta, dodaj_meni, gumb, nastavi_napis, napis, oba_pdf, odpri_pot, velikost_okna,
 )
-from .prevod import preveri_pomen, prevedi_znova
-from .segment import brez_oznak, razcleni
+from .okno_moznosti import DrugeMoznosti
+from .pregled_word import izvozi, uvozi
+from .prevod import druge_moznosti, preveri_pomen, prevedi_znova
+from .segment import ZNAK, brez_oznak, razcleni, za_branje
 from .shramba import izrazi_v_besedilu
 from .videz import BARVE
 
-ZNAK = "◆"                                      # na mestu slike, opombe ali enačbe
 SKLAD = QTextFormat.Property.UserProperty + 1   # v katerih oznakah <gN> je besedilo, npr. "1,2"
-PRAZNA = QTextFormat.Property.UserProperty + 2  # številka oznake <xN/>
 
 
 class UrejevalnikPrevoda(PoljeBesedila):
@@ -121,6 +122,10 @@ def omenjeno(opozorila: list[str]) -> tuple[list[str], list[str]]:
             en += re.findall(r'"([^"]+)"', o)
             sl += re.findall("»([^«]+)«", o)
         elif m := re.match(r"Preveri številke: (.+)\.$", o):
+            en += m[1].split(", ")
+        elif m := re.match(r"(?:Podvojena beseda|Decimalna pika namesto vejice): (.+)\.$", o):
+            sl += m[1].split(", ")
+        elif m := re.match(r"Preveri navedbo vira: v prevodu ni (.+)\.$", o):
             en += m[1].split(", ")
         elif m := re.match(r"(?:Preveri izraz: za|Izraz s seznama ni uporabljen:) (.+?) (?:je v stroki|→)", o):
             en.append(m[1])
@@ -222,7 +227,8 @@ class Filter(QSortFilterProxyModel):
 
 
 class NovIzraz(QDialog):
-    def __init__(self, stars, en, sl, prestej):
+    def __init__(self, stars, en, sl, prestej=None):
+        """prestej(en) vrne odstavke v dokumentu, v katerih je izraz; brez dokumenta se izraz samo shrani."""
         super().__init__(stars)
         self.setWindowTitle("Drugačen izraz")
         self.setMinimumWidth(460)
@@ -240,6 +246,7 @@ class NovIzraz(QDialog):
         v.addLayout(obrazec)
         self.popravi = QCheckBox()
         self.popravi.setChecked(True)
+        self.popravi.setVisible(bool(prestej))
         v.addWidget(self.popravi)
         gumbi = QDialogButtonBox()
         self.shrani = gumbi.addButton("Shrani izraz", QDialogButtonBox.AcceptRole)
@@ -255,7 +262,7 @@ class NovIzraz(QDialog):
 
     def _osvezi(self, *_):
         en, sl = self.izraz()
-        n = len(self.prestej(en)) if en else 0
+        n = len(self.prestej(en)) if en and self.prestej else 0
         self.popravi.setText(f"Popravi ga tudi v tem dokumentu (odstavkov: {n})")
         self.popravi.setEnabled(n > 0)
         self.shrani.setEnabled(bool(en and sl))
@@ -268,12 +275,13 @@ class PregledOkno(QMainWindow):
     """Popravki se sproti shranjujejo v programu, v dokument pa gredo z gumbom."""
     spremenjeno = Signal(object)                # Delo
     nov_izraz = Signal(str, str)
+    isci = Signal(str)                          # poišči izraz v vseh prevodih
     zaprto = Signal(object)
 
     def __init__(self, delo: Delo, motor, spomin, stars=None):
         super().__init__(stars, Qt.Window)
         self.delo, self.motor, self.spomin = delo, motor, spomin
-        self.opravilo, self.vrstica, self._prej = None, -1, None
+        self.opravilo, self.vrstica, self._prej, self._za_slovarcek = None, -1, None, None
         self.setWindowTitle(f"Pregled: {delo.pot.name}")
         platno = QWidget(objectName="platno")
         self.setCentralWidget(platno)
@@ -324,8 +332,10 @@ class PregledOkno(QMainWindow):
         ime.addStretch()
         h.addLayout(ime, 1)
         self.vec = dodaj_meni(IkonskiGumb("vec", "Več možnosti"), [
-            ("Preveri pomen celega prevoda", self._preveri_pomen), None, ("Odpri prevedeno datoteko", lambda: odpri_pot(self.delo.datoteke[0])),
-            ("Odpri izvirnik", lambda: odpri_pot(self.delo.pot)), ("Shrani primerjavo za tisk ali pošiljanje", self._primerjava)])
+            ("Preveri pomen celega prevoda", self._preveri_pomen), ("Išči v vseh prevodih", self._isci_povsod), None,
+            ("Shrani za pregled v Wordu", self._v_word), ("Uvozi popravke iz Worda", self._iz_worda), None,
+            *([("Shrani PDF z obema jezikoma", self.shrani_dvojni_pdf)] if oba_pdf(self.delo.pot, self.delo.datoteke) else []), ("Shrani primerjavo kot spletno stran", self._primerjava), None,
+            ("Odpri prevedeno datoteko", lambda: odpri_pot(self.delo.datoteke[0])), ("Odpri izvirnik", lambda: odpri_pot(self.delo.pot))])
         self.vpisi = gumb("Vpiši popravke v dokument", self._vpisi, "drugi")
         h.addWidget(self.vec)
         h.addWidget(self.vpisi)
@@ -385,8 +395,11 @@ class PregledOkno(QMainWindow):
         self.izvirnik.setReadOnly(True)
         self.izvirnik.setAccessibleName("Izvirnik odstavka")
         self.prevod = UrejevalnikPrevoda()
+        self.moznosti = DrugeMoznosti(self.prevod, self._poisci_moznosti)
+        self.moznosti.zamenjano.connect(self._zamenjano)
+        self.moznosti.cena.connect(self._placano)
         stolpca = []
-        for oznaka, namig, polje in (("Angleško", "", self.izvirnik), ("Slovensko", "popravi kar tukaj", self.prevod)):
+        for oznaka, namig, polje in (("Angleško", "", self.izvirnik), ("Slovensko", "popravi ali izberi besedo", self.prevod)):
             stolpec = QVBoxLayout()
             glava = QHBoxLayout()
             glava.addWidget(napis(oznaka, "krepko", False))
@@ -417,9 +430,12 @@ class PregledOkno(QMainWindow):
         self.sporocilo.setMinimumHeight(30)
         self.razveljavi = gumb("Razveljavi", self._razveljavi, "povezava")
         self.razveljavi.hide()
+        self.vedno = gumb("Vedno tako", self._vedno_tako, "povezava", "Shrani izraz v slovarček, da bo vedno preveden tako")
+        self.vedno.hide()
         self.prekini = gumb("Prekini", lambda: self.opravilo and self.opravilo.preklic.set(), "povezava")
         self.prekini.hide()
         vrsta.addWidget(self.sporocilo, 1)
+        vrsta.addWidget(self.vedno)
         vrsta.addWidget(self.razveljavi)
         vrsta.addWidget(self.prekini)
         return vrsta
@@ -560,6 +576,7 @@ class PregledOkno(QMainWindow):
         self.spremenjeno.emit(self.delo)
 
     def _povej(self, besedilo, napaka=False):
+        self._za_slovarcek = None
         nastavi_napis(self.sporocilo, besedilo, "napaka" if napaka else "tiho")
 
     def _osvezi(self):
@@ -572,6 +589,7 @@ class PregledOkno(QMainWindow):
             g.setEnabled(not dela)
         self.vpisi.setEnabled(self.delo.neshranjeno and not dela)
         self.razveljavi.setVisible(bool(self._prej) and not dela)
+        self.vedno.setVisible(bool(self._za_slovarcek) and not dela)
         popravljenih = sum(v.popravljeno for v in self.delo.vrstice)
         self.katere.setItemText(1, f"Za preverjanje {self.delo.za_preverjanje or ''}".strip())
         self.katere.setItemText(2, f"Popravljeni {popravljenih or ''}".strip())
@@ -673,6 +691,31 @@ class PregledOkno(QMainWindow):
         self._shrani_odstavek()
         self._prevedi([self.vrstica], opombe, "Claude popravlja odstavek po opombi …")
 
+    def _poisci_moznosti(self, od, do):
+        if self.vrstica < 0 or self.opravilo:
+            return None
+        d, izvirnik, prevod = self.delo, za_branje(self.delo.vrstice[self.vrstica].izvirnik), self.prevod.toPlainText()
+
+        def delo(preklic):
+            motor = self.motor(preklic)
+            v_izvirniku = [izrazi_v_besedilu(izrazi, izvirnik) for izrazi in (d.izrazi, d.strokovni)]
+            return *druge_moznosti(izvirnik, prevod, od, do, motor, d.podrocje, d.navodila, *v_izvirniku, d.povzetek_dokumenta), motor.poraba.cena(motor.model)
+        return delo
+
+    def _zamenjano(self, prej, moznost):
+        self._shrani_odstavek()
+        self._povej(f"»{prej}« je zamenjano z »{moznost.besede}«.")
+        if moznost.en and moznost.sl:
+            self._za_slovarcek = moznost.en, moznost.sl
+        self._osvezi()
+
+    def _placano(self, cena):
+        self.delo.cena += cena
+        self.delo.shrani(self.spomin)
+
+    def _vedno_tako(self):
+        self._nov_izraz(*self._za_slovarcek)
+
     def z_izrazom(self, en) -> list[int]:
         """Odstavki, v katerih se pojavi izraz. Ročno popravljenih ne prevajamo znova."""
         return [i for i, v in enumerate(self.delo.vrstice) if not v.vir and not v.popravljeno and izrazi_v_besedilu([(en, "")], brez_oznak(v.izvirnik))]
@@ -680,7 +723,10 @@ class PregledOkno(QMainWindow):
     def _izraz(self):
         self._shrani_odstavek()
         izbrano = self.izvirnik.textCursor().selectedText().strip()
-        d = NovIzraz(self, izbrano if len(izbrano) < 60 else "", self.prevod.textCursor().selectedText().strip()[:60], self.z_izrazom)
+        self._nov_izraz(izbrano if len(izbrano) < 60 else "", self.prevod.textCursor().selectedText().strip()[:60])
+
+    def _nov_izraz(self, en, sl):
+        d = NovIzraz(self, en, sl, self.z_izrazom)
         if d.exec() == QDialog.Accepted:
             self.dodaj_izraz(*d.izraz(), d.popravi.isChecked())
 
@@ -694,6 +740,7 @@ class PregledOkno(QMainWindow):
             self._prevedi(indeksi, "", f"Prevajam odstavke z izrazom »{en}« ({len(indeksi)}) …")
         else:
             self._povej(f"Izraz »{en}« je shranjen v slovarčku.")
+            self._osvezi()
 
     def _vpisi(self):
         self._shrani_odstavek()
@@ -711,16 +758,89 @@ class PregledOkno(QMainWindow):
 
     def _primerjava(self):
         self._shrani_odstavek()
-        predlog = prosta_pot(self.delo.datoteke[0].parent, f"{self.delo.pot.stem} – primerjava", ".html")
-        pot, _ = QFileDialog.getSaveFileName(self, "Shrani primerjavo", str(predlog), "Spletna stran (*.html)")
-        if pot:
+        if pot := self._kam("primerjava", ".html", "Spletna stran"):
             try:
-                Path(pot).write_text(self.delo.primerjava(), "utf-8")
+                pot.write_text(self.delo.primerjava(), "utf-8")
             except OSError as e:
                 return self._povej(f"Primerjave ni bilo mogoče shraniti: {e.strerror}", True)
-            odpri_pot(Path(pot))
+            odpri_pot(pot)
+
+    def _kam(self, pripis, koncnica, vrsta) -> Path | None:
+        predlog = prosta_pot(self.delo.datoteke[0].parent, f"{self.delo.pot.stem} – {pripis}", koncnica)
+        pot, _ = QFileDialog.getSaveFileName(self, "Shrani", str(predlog), f"{vrsta} (*{koncnica})")
+        if pot and Path(pot) in (self.delo.pot, *self.delo.datoteke):
+            return self._povej("S tem imenom bi prepisal izvirnik ali prevod. Izberi drugo ime.", True)
+        return Path(pot) if pot else None
+
+    def shrani_dvojni_pdf(self):
+        """Izvirna in prevedena stran druga ob drugi; popravki, ki še niso v dokumentu, gredo prej vanj."""
+        if self.opravilo:
+            return
+        self._shrani_odstavek()
+        if not (cilj := self._kam("angleško in slovensko", ".pdf", "PDF")):
+            return
+
+        def delo(_):
+            if not self.delo.pot.exists() or not self.delo.datoteke[0].exists():
+                raise NapakaDatoteke("Izvirnika ali prevoda ni več na prejšnjem mestu, zato ju ni mogoče združiti.")
+            if self.delo.neshranjeno:
+                self.delo.zapisi(self.spomin)
+            with ZAKLEP:
+                dvojni_pdf(self.delo.pot, self.delo.datoteke[0], cilj)
+            return cilj
+        self._zapomni(None)
+        self._zazeni(delo, self._shranjeno, "Sestavljam PDF z obema jezikoma …")
+
+    def _v_word(self):
+        self._shrani_odstavek()
+        if cilj := self._kam("pregled", ".docx", "Word"):
+            self._zazeni(lambda _: izvozi(self.delo, cilj, self.spomin) or cilj, self._shranjeno, "Pripravljam Wordov dokument …")
+
+    def _shranjeno(self, cilj):
+        self._povej(f"Shranjeno: »{cilj.name}«.")
+        odpri_pot(cilj)
+
+    def _iz_worda(self):
+        self._shrani_odstavek()
+        pot, _ = QFileDialog.getOpenFileName(self, "Uvozi popravke iz Worda", str(self.delo.datoteke[0].parent), "Word (*.docx)")
+        if pot:
+            self._prej_vse = {j: replace(v) for j, v in enumerate(self.delo.vrstice)}, self.delo.neshranjeno, self.vrstica
+            self._zazeni(lambda _: uvozi(self.delo, Path(pot), self.spomin), self._uvozeno, "Berem popravke iz Worda …")
+
+    def _uvozeno(self, uvoz):
+        spremenjene = sorted({*uvoz.spremenjene, *uvoz.pripombe})
+        vse, neshranjeno, kje = self._prej_vse
+        self._prej = ({j: vse[j] for j in spremenjene}, neshranjeno, kje) if spremenjene else None
+        self.model.osvezi(spremenjene)
+        self._prikazi(self.vrstica)
+        if uvoz.pripombe:
+            self.katere.setCurrentIndex(1)
+        elif spremenjene:
+            self.katere.setCurrentIndex(2)
+        self._filtriraj()
+        deli = [f"Popravljenih odstavkov: {len(uvoz.spremenjene)}"] if spremenjene else ["V datoteki ni popravkov"]
+        if uvoz.pripombe:
+            deli.append(f"s pripombo: {len(uvoz.pripombe)}")
+        if uvoz.preskocene:
+            deli.append(f"preskočenih, ker so bili medtem spremenjeni tudi tukaj: {len(uvoz.preskocene)}")
+        self._povej(", ".join(deli) + ".")
+
+    def _isci_povsod(self):
+        izbrano = (self.izvirnik.textCursor().selectedText() or self.prevod.textCursor().selectedText()).strip()
+        self.isci.emit(izbrano if len(izbrano) < 60 else "")
+
+    def pokazi_vrstico(self, n: int):
+        """Odpre odstavek, tudi če je bil pred tem na seznamu samo del dokumenta."""
+        if self.opravilo:
+            return
+        self.iskanje.clear()
+        self.katere.setCurrentIndex(0)
+        if (i := self.filter.mapFromSource(self.model.index(n))).isValid():
+            self.seznam.setCurrentIndex(i)
+            self.seznam.scrollTo(i, QAbstractItemView.PositionAtCenter)
 
     def closeEvent(self, e):
+        self.moznosti.zapri()
         if self.opravilo:
             self._povej("Počakaj, da se opravilo konča.", True)
             return e.ignore()

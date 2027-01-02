@@ -9,12 +9,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from .claude import MODELI, RAZLICICA_NAVODIL, RAZLICICA_PREGLEDA, NapakaPovezave, Preklicano, Zavrnjeno
+from .claude import MODELI, RAZLICICA_NAVODIL, RAZLICICA_PREGLEDA, Moznost, NapakaPovezave, Preklicano, Zavrnjeno
 from .delo import PREGLED, Delo, Vrstica
 from .formati import PRIPIS, ZAKLEP, NapakaDatoteke, odpri
 from .formati.txt import Txt
-from .preverjanje import opozorila_o_izrazih
-from .segment import Segment, brez_oznak, manjkajoce_stevilke, napacen_jezik, napake, nepopoln, popravi, vsebinske_napake
+from .preverjanje import opozorila_o_izrazih, opozorila_o_zapisu
+from .segment import Segment, brez_oznak, manjkajoce_stevilke, napacen_jezik, napake, nepopoln, popravi, poved_okoli, vsebinske_napake, zamenjave
 from .shramba import Spomin, izrazi_v_besedilu
 from .stroka import vgrajeni
 
@@ -90,6 +90,7 @@ class Naloga:
         self.javi, self.potrdi_izraze = javi, potrdi_izraze
         self.preklic = preklic or threading.Event()
         self.opozorila: list[str] = []
+        self.povzetek = ""              # o čem je dokument; pomaga, ker se prevaja po delih
         self.znakov = 0
         self._skupaj = self._opravljeno = 0
         self._zaklep = threading.Lock()
@@ -117,7 +118,7 @@ class Naloga:
         with ZAKLEP:
             datoteke = dok.shrani(mapa, self.pot.stem + PRIPIS)
         delo = Delo(self.pot, datoteke, [Vrstica.iz_segmenta(s) for s in dok.segmenti], self.m.pdf_izhod, self.podrocje, self.m.navodila,
-                    self.izrazi, self.strokovni, getattr(dok, "sken_bloki", {}), dok.opozorila + self.opozorila)
+                    self.izrazi, self.strokovni, getattr(dok, "sken_bloki", {}), dok.opozorila + self.opozorila, povzetek_dokumenta=self.povzetek)
         if self.m.pregled and delo.vrstice:
             self._drugi_pregled(delo)
         return Rezultat(delo, self.znakov)
@@ -137,7 +138,7 @@ class Naloga:
     def pripravi(self, podrocje: str, izrazi, strokovni):
         """izrazi so obvezni (uporabnikovi in potrjeni), strokovni so običajni v stroki in veljajo, kadar ustrezajo pomenu."""
         self.podrocje, self.izrazi, self.strokovni = podrocje, izrazi, strokovni
-        self.motor.pripravi(podrocje, self.m.navodila, izrazi, strokovni)
+        self.motor.pripravi(podrocje, self.m.navodila, izrazi, strokovni, self.povzetek)
         self.odtis = (RAZLICICA_NAVODIL, self.motor.model.oznaka, podrocje, self.m.navodila)
 
     # ---------- izrazi ----------
@@ -178,15 +179,16 @@ class Naloga:
         self.javi("Iščem strokovne izraze", 0)
         kljuc = Spomin.kljuc("izrazi", RAZLICICA_NAVODIL, self.motor.model.oznaka, self.m.podrocje, self.m.navodila, vzorec)
         if shranjeno := self.spomin.beri(kljuc):
-            najdeno, predlogi = json.loads(shranjeno)
+            najdeno, predlogi, *povzetek = json.loads(shranjeno)       # starejše različice povzetka niso shranile
+            self.povzetek = povzetek[0] if povzetek else ""
             return najdeno, [tuple(p) for p in predlogi]
         self.motor.pripravi(self.m.podrocje, self.m.navodila, moji, strokovni)
         try:
-            najdeno, predlogi = self.motor.izrazi(vzorec)
+            najdeno, predlogi, self.povzetek = self.motor.izrazi(vzorec)
         except Zavrnjeno:
             self.opozorila.append("Seznama strokovnih izrazov ni bilo mogoče pripraviti, zato preveri enotnost izrazov.")
             return "", []
-        self.spomin.pisi([(kljuc, json.dumps([najdeno, predlogi], ensure_ascii=False))])
+        self.spomin.pisi([(kljuc, json.dumps([najdeno, predlogi, self.povzetek], ensure_ascii=False))])
         return najdeno, predlogi
 
     # ---------- odseki ----------
@@ -305,9 +307,10 @@ class Naloga:
             self.znakov += znakov
 
     def _preveri(self, s: Segment):
-        """Kar program preveri sam, brez Clauda: številke in strokovne izraze."""
+        """Kar program preveri sam, brez Clauda: številke, zapis in strokovne izraze."""
         if manjka := manjkajoce_stevilke(s.besedilo, s.prevod):
             s.opozorila.append("Preveri številke: " + ", ".join(manjka[:5]) + ".")
+        s.opozorila += opozorila_o_zapisu(s.besedilo, s.prevod)
         s.opozorila += opozorila_o_izrazih(s.besedilo, s.prevod, self.izrazi, self.strokovni)[:5]
 
     # ---------- drugi pregled pomena ----------
@@ -425,10 +428,17 @@ class Naloga:
 
 # ---------- prevajanje mimo dokumenta ----------
 
+def _naloga(delo: Delo, motor, spomin: Spomin, preklic) -> Naloga:
+    """Enake okoliščine, kot jih je imel prvi prevod."""
+    naloga = Naloga(delo.pot, motor, Moznosti(delo.podrocje, delo.navodila), spomin, preklic=preklic)
+    naloga.povzetek = delo.povzetek_dokumenta
+    naloga.pripravi(delo.podrocje, delo.izrazi, delo.strokovni)
+    return naloga
+
+
 def prevedi_znova(delo: Delo, indeksi: list[int], motor, spomin: Spomin, zelja: str = "", preklic: threading.Event | None = None) -> list[int]:
     """Nov prevod izbranih odstavkov: po novih izrazih v delo.izrazi ali po uporabnikovi želji. Vrne spremenjene vrstice."""
-    naloga = Naloga(delo.pot, motor, Moznosti(delo.podrocje, delo.navodila), spomin, preklic=preklic)
-    naloga.pripravi(delo.podrocje, delo.izrazi, delo.strokovni)
+    naloga = _naloga(delo, motor, spomin, preklic)
     segmenti = {i: Segment(delo.vrstice[i].izvirnik, delo.vrstice[i].vrsta) for i in indeksi}
     if zelja:
         for i, s in segmenti.items():
@@ -457,8 +467,7 @@ def prevedi_znova(delo: Delo, indeksi: list[int], motor, spomin: Spomin, zelja: 
 
 def preveri_pomen(delo: Delo, motor, spomin: Spomin, preklic: threading.Event | None = None) -> list[int]:
     """Drugi pregled že opravljenega prevoda. Vrne označene vrstice."""
-    naloga = Naloga(delo.pot, motor, Moznosti(delo.podrocje, delo.navodila), spomin, preklic=preklic)
-    naloga.pripravi(delo.podrocje, delo.izrazi, delo.strokovni)
+    naloga = _naloga(delo, motor, spomin, preklic)
     prej = len(delo.opozorila)
     oznacene = naloga.preglej(delo)
     delo.opozorila = [o for o in delo.opozorila[:prej] if "rugi pregled" not in o and "rugem pregledu" not in o] + delo.opozorila[prej:]
@@ -478,3 +487,16 @@ def prevedi_besedilo(besedilo: str, motor, moznosti: Moznosti, spomin: Spomin, p
     if moznosti.pregled:
         naloga.preglej(delo)
     return dok.sestavi(), list(dict.fromkeys(delo.opozorila + [o for v in delo.vrstice for o in v.opozorila]))
+
+
+def druge_moznosti(izvirnik: str, prevod: str, od: int, do: int, motor, podrocje="", navodila="", izrazi=(), strokovni=(), povzetek="") -> tuple[tuple[int, int], list[Moznost]]:
+    """Kako bi se izbrane besede v prevodu (od, do) še dalo prevesti. Vrne mesto povedi v prevodu in možnosti, ki jih je vanj mogoče vstaviti."""
+    motor.pripravi(podrocje, navodila, list(izrazi), list(strokovni), povzetek)
+    a, b = poved_okoli(prevod, od, do)
+    poved, izbrano = prevod[a:b], prevod[od:do]
+    dobre, videne = [], {poved, izbrano.lower()}
+    for m in motor.moznosti(izvirnik, prevod, f"{prevod[a:od]}⟦{izbrano}⟧{prevod[do:b]}"):
+        if m.besede and m.poved not in videne and m.besede.lower() not in videne and zamenjave(poved, m.poved) and not set("⟦⟧") & set(m.poved):
+            videne |= {m.poved, m.besede.lower()}
+            dobre.append(m)
+    return (a, b), dobre

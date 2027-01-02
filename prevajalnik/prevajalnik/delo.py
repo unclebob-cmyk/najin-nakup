@@ -54,6 +54,8 @@ class Delo:
     dan: str = field(default_factory=lambda: date.today().isoformat())
     neshranjeno: bool = False                                   # popravki, ki še niso v dokumentu
     odtisi: list[list[int]] = field(default_factory=list)       # čas in velikost datotek, kot jih je zapisal program
+    povzetek_dokumenta: str = ""                                # za prevajalca, v angleščini
+    izvozi: dict[str, dict[int, str]] = field(default_factory=dict)     # kaj je pisalo v Wordovih datotekah za pregled, po oznaki izvoza
     id: str = field(default_factory=lambda: uuid4().hex)
 
     def __post_init__(self):
@@ -79,6 +81,7 @@ class Delo:
             return None
         podatki["vrstice"] = [Vrstica(**v) for v in podatki["vrstice"]]
         podatki["skeni"] = {int(n): b for n, b in podatki["skeni"].items()}
+        podatki["izvozi"] = {oznaka: {int(n): b for n, b in vse.items()} for oznaka, vse in podatki.get("izvozi", {}).items()}
         return cls(**podatki)
 
     # ---------- pregled ----------
@@ -93,16 +96,24 @@ class Delo:
 
     def popravi(self, i: int, prevod: str, spomin: Spomin) -> list[int]:
         """Uporabnikov prevod odstavka. Velja za vse enake odstavke in ostane tudi, če dokument prevedeš znova."""
-        izvirnik = self.vrstice[i].izvirnik
-        prevod = popravi(izvirnik, prevod)
-        enake = self.enake(i)
-        for j in enake:
-            v = self.vrstice[j]
-            v.prevod, v.popravljeno, v.opozorila = prevod, True, []
-        spomin.zapisi_popravek(self.pot.name, izvirnik, prevod)
-        self.neshranjeno = True
+        return self.popravi_vec({i: prevod}, spomin)
+
+    def popravi_vec(self, prevodi: dict[int, str], spomin: Spomin, pripombe: dict[int, list[str]] | None = None) -> list[int]:
+        """Več popravkov hkrati in pripombe, ki jih je treba še pregledati. Vrne vrstice z novim prevodom."""
+        spremenjene = []
+        for i, prevod in prevodi.items():
+            izvirnik = self.vrstice[i].izvirnik
+            prevod = popravi(izvirnik, prevod)
+            for j in self.enake(i):
+                v = self.vrstice[j]
+                v.prevod, v.popravljeno, v.opozorila = prevod, True, []
+                spremenjene.append(j)
+            spomin.zapisi_popravek(self.pot.name, izvirnik, prevod)
+        for i, opombe in (pripombe or {}).items():
+            self.vrstice[i].opozorila = self.vrstice[i].opozorila + opombe
+        self.neshranjeno = self.neshranjeno or bool(spremenjene)
         self.shrani(spomin)
-        return enake
+        return sorted(spremenjene)
 
     def potrdi(self, i: int, spomin: Spomin) -> list[int]:
         """Odstavek je pregledan in v redu."""

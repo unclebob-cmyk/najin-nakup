@@ -10,7 +10,7 @@ from datetime import date
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QRectF, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QPainter, QTextBlockFormat, QTextCharFormat, QTextCursor
+from PySide6.QtGui import QColor, QDesktopServices, QPainter, QTextBlockFormat, QTextCharFormat, QTextCursor, QTextFormat
 from PySide6.QtWidgets import (
     QApplication, QBoxLayout, QButtonGroup, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QProgressBar, QPushButton, QRadioButton,
     QScrollArea, QScrollBar, QSizePolicy, QStackedWidget, QTextEdit, QVBoxLayout, QWidget,
@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from .formati import KONCNICE
 from .narocnina import UKAZ
+from .segment import zamenjave
 from .videz import BARVE, narisi, narisi_znak
 
 KONZOLA = "https://platform.claude.com/settings/keys"
@@ -60,6 +61,10 @@ class IkonskiGumb(QPushButton):
         p.setRenderHint(QPainter.Antialiasing)
         narisi(p, self.ikona, QRectF((self.width() - 18) / 2, (self.height() - 18) / 2, 18, 18), BARVE["tiho" if self.isEnabled() else "drsnik"],
                2.6 if self.ikona == "vec" else 1.8)
+
+
+def oba_pdf(izvirnik: Path, prevedene: list[Path]) -> bool:
+    return [p.suffix.lower() for p in (izvirnik, *prevedene)] == [".pdf", ".pdf"]
 
 
 def dodaj_meni(g: QPushButton, moznosti) -> QPushButton:
@@ -126,6 +131,18 @@ def obseg(od: float, do: float) -> str:
     return f"približno {od:.2f} do {do:.2f} $".replace(".", ",")
 
 
+PRAZNA = QTextFormat.Property.UserProperty + 2  # številka oznake <xN/>, ki jo v urejevalniku predstavlja ◆
+
+
+def v_qt(besedilo: str, i: int) -> int:
+    """Qt šteje redke znake (npr. 𝜂) za dva, Python za enega."""
+    return len(besedilo[:i].encode("utf-16-le")) // 2
+
+
+def iz_qt(besedilo: str, i: int) -> int:
+    return len(besedilo.encode("utf-16-le")[:2 * i].decode("utf-16-le", "ignore"))
+
+
 class PoljeBesedila(QTextEdit):
     """Navadno besedilo z razmikom med vrsticami, ki je prijazen branju. Datoteke, spuščene na polje, prepusti oknu."""
     def __init__(self, besedilo="", ime=""):
@@ -159,6 +176,19 @@ class PoljeBesedila(QTextEdit):
     def canInsertFromMimeData(self, vir):
         return not vir.hasUrls() and super().canInsertFromMimeData(vir)
 
+    def zamenjaj(self, od: int, do: int, novo: str):
+        """Besedilo med od in do zamenja samo tam, kjer je novo drugačno, da oblikovanje ostalega ostane. Razveljaviš ga s Ctrl + Z."""
+        besedilo, kazalec = self.toPlainText(), QTextCursor(self.document())
+        kazalec.beginEditBlock()
+        for a, b, niz in reversed(zamenjave(besedilo[od:do], novo) or []):
+            kazalec.setPosition(v_qt(besedilo, od + a + (b > a)))
+            oblika = kazalec.charFormat()
+            oblika.clearProperty(PRAZNA)
+            kazalec.setPosition(v_qt(besedilo, od + a))
+            kazalec.setPosition(v_qt(besedilo, od + b), QTextCursor.MoveMode.KeepAnchor)
+            kazalec.insertText(niz, oblika)
+        kazalec.endEditBlock()
+
     def oznaci(self, vzorci: list[str]):
         """Obarva, kar omenja opomba ali kar iščeš (regularni izrazi). Besedila ne spremeni."""
         izbire, besedilo = [], self.toPlainText()
@@ -168,8 +198,8 @@ class PoljeBesedila(QTextEdit):
             if najdeno[0]:
                 izbira = QTextEdit.ExtraSelection()
                 izbira.format, izbira.cursor = f, QTextCursor(self.document())
-                izbira.cursor.setPosition(najdeno.start())
-                izbira.cursor.setPosition(najdeno.end(), QTextCursor.MoveMode.KeepAnchor)
+                izbira.cursor.setPosition(v_qt(besedilo, najdeno.start()))
+                izbira.cursor.setPosition(v_qt(besedilo, najdeno.end()), QTextCursor.MoveMode.KeepAnchor)
                 izbire.append(izbira)
         self.setExtraSelections(izbire)
 
@@ -674,6 +704,7 @@ class Kartica(QFrame):
     odstrani = Signal(object)
     znova = Signal(object)
     preglej = Signal(object)
+    oba_jezika = Signal(object)
 
     def __init__(self, pot: Path):
         super().__init__()
@@ -752,7 +783,9 @@ class Kartica(QFrame):
         if p["za_pregled"]:
             self.gumbi.addWidget(gumb("Preglej", lambda: self.preglej.emit(self), "drugi" if n else "", "Primerjaj z izvirnikom in popravi"))
         self.gumbi.addWidget(dodaj_meni(IkonskiGumb("vec", f"Več možnosti za {self.pot.name}"), [
-            ("Odpri mapo", lambda: odpri_pot(self.datoteke[0].parent)), ("Odpri izvirnik", lambda: odpri_pot(self.pot)), ("Prevedi znova", lambda: self.znova.emit(self)),
+            ("Odpri mapo", lambda: odpri_pot(self.datoteke[0].parent)), ("Odpri izvirnik", lambda: odpri_pot(self.pot)),
+            *([("Shrani PDF z obema jezikoma", lambda: self.oba_jezika.emit(self))] if p["za_pregled"] and oba_pdf(self.pot, self.datoteke) else []),
+            ("Prevedi znova", lambda: self.znova.emit(self)),
             None, ("Odstrani s seznama", lambda: self.odstrani.emit(self))]))
 
     def mouseDoubleClickEvent(self, e):

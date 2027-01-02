@@ -38,17 +38,24 @@ Ob levem robu izbiraš med štirimi stranmi, pod njimi pa vidiš, ali je program
 1. Datoteke ali celo mapo povleci kamor koli v okno, izberi področje in klikni **Prevedi**. Če plačuješ po porabi, pred tem vidiš oceno stroška. Okno lahko med prevajanjem pomanjšaš; ko je prevod končan, te Windows obvesti.
 2. Prevod se shrani ob izvirnik z dodatkom »(slovensko)«. Izvirnik ostane nespremenjen. Zelo dolgo ime datoteke se skrajša, ker ga Windows sicer ne bi sprejel.
 3. **Odpri** odpre prevedeno datoteko, **Preglej** pa okno s seznamom odstavkov ter izvirnikom in prevodom drug ob drugem. Odstavki, ki jih je program označil (glej [Kako program preverja prevod](#kako-program-preverja-prevod)), so zbrani pod **Za preverjanje**. Opomba je nad besedilom, mesta, ki jih omenja, so obarvana. Prevod popraviš kar v oknu, odstavek lahko pustiš prevesti drugače (npr. »krajše povedi«) ali zamenjaš izraz v celem dokumentu.
-4. Z **Vpiši popravke v dokument** se popravki zapišejo v prevedeno datoteko.
+4. Če ti beseda ali besedna zveza v prevodu ni všeč, jo izberi in klikni **Druge možnosti** (ali pritisni Ctrl + D). Claude predlaga nekaj drugih prevodov s kratko razlago. Ko enega izbereš, se prilagodi cela poved, druge povedi pa ostanejo, kakršne so. Z **Vedno tako** izbiro shraniš v slovarček.
+5. Z **Vpiši popravke v dokument** se popravki zapišejo v prevedeno datoteko.
+
+V oknu za pregled so pod gumbom s tremi pikami še:
+
+- **Shrani za pregled v Wordu** in **Uvozi popravke iz Worda**: dobiš Wordovo tabelo z izvirnikom in prevodom, ki jo popraviš sam ali jo pošlješ lektorju ali sodelavcu. Popravki se vrnejo v program, tudi če so narejeni s sledenjem spremembam, Wordovi komentarji pa postanejo opombe pod **Za preverjanje**. Odstavkov, ki si jih medtem spreminjal v programu, uvoz ne prepiše.
+- **Shrani PDF z obema jezikoma** (pri PDF): izvirna in prevedena stran sta druga ob drugi.
+- **Išči v vseh prevodih**: kako je bil izraz preveden v drugih dokumentih.
 
 Zadnji popravek, potrditev ali nov prevod odstavka v oknu za pregled lahko razveljaviš, prav tako odstranitev dokumenta s seznama in izbris izraza.
 
 Prevedeni dokumenti ostanejo na seznamu tudi po zaprtju programa; ko jih je več, lahko iščeš po imenu. Če pred prevodom želiš potrditi strokovne izraze, vklopi **Prej mi pokaži izraze**.
 
-Bližnjice: Ctrl + 1 do 4 menja strani, Ctrl + F išče, Ctrl + Enter prevede krajše besedilo ali potrdi odstavek, Alt + ↑ in ↓ menja odstavke.
+Bližnjice: Ctrl + 1 do 4 menja strani, Ctrl + F išče, Ctrl + Shift + F išče po vseh prevodih, Ctrl + D pokaže druge možnosti, Ctrl + Enter prevede krajše besedilo ali potrdi odstavek, Alt + ↑ in ↓ menja odstavke.
 
-**Krajše besedilo:** prevod krajšega besedila, ki ga prilepiš, na primer povzetka ali vprašanja iz vprašalnika.
+**Krajše besedilo:** prevod krajšega besedila, ki ga prilepiš, na primer povzetka ali vprašanja iz vprašalnika. Tudi tu lahko izbereš besedo in pogledaš druge možnosti. Zadnjih 100 besedil je shranjenih, zadnjih 15 pa je pod gumbom **Zgodovina**. Če vklopiš **Prevedi tudi z dvojnim Ctrl + C v drugih programih**, v brskalniku, Wordu ali pregledovalniku PDF izbereš besedilo in dvakrat zapored pritisneš C, ko držiš Ctrl; program se pokaže in besedilo prevede. Biti mora odprt, lahko je pomanjšan.
 
-**Strokovni izrazi:** vgrajeni izrazi za psihologijo in tvoj slovarček. Če izraz v tabeli popraviš, se shrani v tvoj slovarček in ima od takrat prednost. Seznam lahko uvoziš iz Excela (shranjen kot CSV).
+**Strokovni izrazi:** vgrajeni izrazi za psihologijo in tvoj slovarček. Če izraz v tabeli popraviš, se shrani v tvoj slovarček in ima od takrat prednost. Seznam lahko uvoziš iz Excela (shranjen kot CSV). **Išči v prevodih** pokaže, kako je bil izraz preveden v vseh dosedanjih dokumentih in krajših besedilih; slovensko besedo najde v vseh sklonih. Klik na ime dokumenta odpre odstavek v oknu za pregled.
 
 **Nastavitve:** povezava s Claudom, model, dodatna navodila za prevod, mapa za prevode, svetel ali temen videz ter velikost besedila in gumbov.
 
@@ -60,13 +67,14 @@ Prevaja Claude. Program ne išče po spletu in ne uporablja podatkovnih zbirk pr
 
 - **tvoj slovarček**, ki ima vedno prednost;
 - **vgrajene izraze** ([psihologija.csv](prevajalnik/podatki/psihologija.csv)), ki se pojavijo v besedilu. Pri 287 od 326 izrazov je v stolpcu `vir` navedeno zaključno delo iz repozitorija Univerze v Mariboru ali Ljubljani oziroma klasifikacija MKB-10-AM, ki izraz uporablja. Preverjeno je po naslovih, ključnih besedah in povzetkih. Preostalih 39 je sestavljenih po splošnem znanju in niso preverjeni v viru. V stolpcu `tudi` so druge oblike, ki so v rabi; program jih ne označi kot napako;
+- **kratek povzetek celega dokumenta**, ki ga Claude naredi pred prevodom daljšega besedila. Ker se dokument prevaja po delih, tako tudi v osmem poglavju ve, o čem je govorilo prvo;
 - **pravila zapisa**: navedbe v slovenski obliki (Smith in Jones, 2019; Smith idr., 2019), decimalna vejica, nespremenjeni statistični simboli, izvirno ime vprašalnika v oklepaju.
 
 Seznam literature ostane v izvirniku. Prevedeno ime ali postavka vprašalnika ni uradna slovenska priredba, zato pred uporabo preveri, ali ta obstaja.
 
 ## Kako program preverja prevod
 
-**Sam, brez dodatnih stroškov:** ali so v prevodu vse številke, ali je besedilo v slovenščini in ni sumljivo kratko, ali so ostale slike in opombe ter ali so uporabljeni izrazi iz slovarčka in z vgrajenega seznama (v katerem koli sklonu).
+**Sam, brez dodatnih stroškov:** ali so v prevodu vse številke, ali je besedilo v slovenščini in ni sumljivo kratko, ali so ostale slike in opombe ter ali so uporabljeni izrazi iz slovarčka in z vgrajenega seznama (v katerem koli sklonu). Označi tudi obrnjen znak < ali >, decimalno piko namesto vejice, avtorja, ki je izpadel iz navedbe vira, podvojeno besedo in nezaprt oklepaj.
 
 **Drugi pregled pomena:** Claude v ločenem klicu prevod primerja z izvirnikom in označi spremenjen pomen, izpuščeno zanikanje, obrnjeno smer povezave, izpuščen ali dodan podatek, preveč gotovo trditev in dvomljiv izraz. K opombi napiše razlago in predlog; z **Popravi po opombi** odstavek prevede znova. Besedila ne spreminja sam. Pregled izklopiš pred prevodom (**Po prevodu preveri pomen**), za starejši prevod pa ga zaženeš v oknu za pregled: klikni gumb s tremi pikami in **Preveri pomen celega prevoda**.
 
@@ -79,7 +87,8 @@ Strojni prevod pred objavo ali strokovno rabo vedno preglej, posebej številke, 
 - **Z naročnino** ni doplačila. Program zažene Claude Code s tvojo prijavo, ki je sam ne vidi, in ne uporabi nobenega ključa. Če imaš pri Claudu vklopljeno plačljivo dodatno porabo (Settings → Usage → Usage credits) in bi začel zaračunavati, se program ustavi, zaračuna pa se lahko kos besedila, ki se takrat že prevaja. Da se to ne more zgoditi, jo izklopi. Ta način je namenjen osebni rabi, zato naj se vsak prijavi s svojim računom.
 - **S ključem** plačaš porabo. Groba ocena za knjigo s 300 stranmi je z drugim pregledom od 7 do 16 dolarjev, brez njega pa od 5 do 11 dolarjev z modelom Opus 5.6 in približno pol manj s Sonnet 5.6. Program po prvih prevodih ceno ocenjuje po dejanski porabi.
 - Besedilo dokumentov se pošlje podjetju Anthropic. Opus 5.6 zahteva 30-dnevno hrambo zahtev. Iz kliničnih poročil in zapisov pogovorov pred prevodom odstrani podatke, po katerih bi se dalo osebo prepoznati. Pri osebni naročnini (Pro, Max, Ultra) v [nastavitvah zasebnosti](https://claude.ai/settings/data-privacy-controls) preveri, da je uporaba podatkov za izboljševanje modelov izklopljena.
-- Ključ je v Upravitelju poverilnic sistema Windows. Slovarček, popravki in prevedeni odstavki so samo na tvojem računalniku.
+- Ključ je v Upravitelju poverilnic sistema Windows. Slovarček, popravki, zgodovina krajših besedil in prevedeni odstavki so samo na tvojem računalniku. Zgodovino izbrišeš v nastavitvah.
+- Dvojni Ctrl + C je na začetku izklopljen. Ko ga vklopiš, program ne spremlja tipkanja: šele ko kateri program nekaj kopira, slabo sekundo pogleda, ali je C pritisnjen še enkrat. Besedilo prebere in pošlje v prevod samo takrat.
 
 ## Za razvoj
 
@@ -97,10 +106,13 @@ Brez ključa v nastavitvah program uporabi prijavo iz okolja: `ant auth login` a
 - `prevajalnik/segment.py`: odstavek kot besedilo z oznakami `<g1>…</g1>` (oblika) in `<x1/>` (slika, opomba, enačba) ter njihovo preverjanje
 - `prevajalnik/formati/`: branje in zapisovanje datotek
 - `prevajalnik/prevod.py`: potek prevajanja, svežnji in spomin
-- `prevajalnik/preverjanje.py`: ali so v prevodu uporabljeni dogovorjeni izrazi
+- `prevajalnik/preverjanje.py`: ali so v prevodu uporabljeni dogovorjeni izrazi in ali je zapis številk, znakov in virov pravilen
+- `prevajalnik/iskanje.py`: iskanje po vseh prevodih
+- `prevajalnik/pregled_word.py`: tabela za pregled v Wordu in uvoz popravkov
+- `prevajalnik/odlozisce.py`: dvojni Ctrl + C
 - `prevajalnik/delo.py`: shranjen prevod, popravki in vpis v datoteko
 - `prevajalnik/stroka.py`, `prevajalnik/podatki/`: področja, pravila in vgrajeni izrazi
 - `prevajalnik/claude.py`: navodila za model, klici in napake; tu so tudi cene modelov
-- `prevajalnik/gui.py`, `okno_pregled.py`, `gradniki.py`, `delavci.py`: glavno okno, okno za pregled, videz in delo v ozadju
+- `prevajalnik/gui.py`, `okno_pregled.py`, `okno_moznosti.py`, `okno_iskanje.py`, `gradniki.py`, `delavci.py`: glavno okno, okno za pregled, druge možnosti, iskanje, videz in delo v ozadju
 
 PDF bere in zapisuje [PyMuPDF](https://pymupdf.readthedocs.io) (licenca AGPL 3.0). Če bi program delil naprej, mora biti zraven tudi izvorna koda.

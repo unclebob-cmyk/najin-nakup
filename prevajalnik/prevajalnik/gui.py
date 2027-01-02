@@ -8,7 +8,7 @@ from PySide6.QtCore import QEvent, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QIcon, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLineEdit,
-    QMainWindow, QMessageBox, QSystemTrayIcon, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QMainWindow, QMenu, QMessageBox, QSystemTrayIcon, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from . import IME, RAZLICICA
@@ -17,13 +17,16 @@ from .delavci import Branje, Delavec, Opravilo
 from .delo import Delo
 from .formati import KONCNICE
 from .gradniki import (
-    Dvojica, Kartica, Obvestilo, Odlaganje, Odsek, PoljeBesedila, Povezava, Prednosti, Segmenti, Spusti, Stran, Zavihki, gumb, nastavi_napis, napis, obseg, odpri_pot,
+    Dvojica, Kartica, Obvestilo, Odlaganje, Odsek, PoljeBesedila, Povezava, Prednosti, Segmenti, Spusti, Stran, Zavihki, gumb, nastavi_napis, napis, kdaj, obseg, odpri_pot,
     strosek, velikost_okna,
 )
 from .narocnina import NarocninaMotor
-from .okno_pregled import PregledOkno
-from .prevod import Moznosti, kljuc_porabe, oceni, prevedi_besedilo
-from .shramba import Nastavitve, Slovarcek, Spomin, mapa_podatkov, preberi_kljuc, shrani_kljuc
+from .odlozisce import NA_VOLJO, DvojnoKopiranje, v_ospredje
+from .okno_iskanje import IskanjeOkno
+from .okno_moznosti import DrugeMoznosti
+from .okno_pregled import NovIzraz, PregledOkno
+from .prevod import Moznosti, druge_moznosti, kljuc_porabe, oceni, prevedi_besedilo
+from .shramba import Nastavitve, Slovarcek, Spomin, izrazi_v_besedilu, mapa_podatkov, preberi_kljuc, shrani_kljuc
 from .stroka import PODROCJA, druge_oblike, je_psihologija, vgrajeni, viri
 from .videz import BARVE, ikona, ikona_crta, pripravi_aplikacijo, uporabi_temo
 
@@ -196,6 +199,8 @@ class Okno(QMainWindow):
         self.pregledi: dict[str, PregledOkno] = {}
         self.delavec = self.nit = self.preverjanje = self.besedilno = self.trenutna = self.pladenj = None
         self.uspele: list[Kartica] = []         # v tem prevajanju
+        self.iskanje_povsod = None              # okno za iskanje po prevodih
+        self.st_besedila, self.v_prevodu = 0, ""        # zadnje krajše besedilo v zgodovini in izvirnik, ki se prevaja
         self.med_prevajanjem: list[QWidget] = []        # nastavitve, ki med prevajanjem počivajo
         self.povezave: list[Povezava] = []
         self.podrocja: list[PoljePodrocja] = []
@@ -214,6 +219,10 @@ class Okno(QMainWindow):
         self.spusti = Spusti(self.zavihki)
         QShortcut(QKeySequence.Open, self).activated.connect(lambda: self.nit or self._izberi_datoteke())
         QShortcut(QKeySequence.Find, self).activated.connect(self._isci)
+        QShortcut(QKeySequence("Ctrl+Shift+F"), self).activated.connect(self._isci_povsod)
+        self.kopiranje = DvojnoKopiranje(self)
+        self.kopiranje.vklopljeno = NA_VOLJO and self.n["dvojni_ctrl_c"]
+        self.kopiranje.besedilo.connect(self._iz_odlozisca)
         for id_dela, povzetek in reversed(self.spomin.dela()):
             k = self._kartica(Path(povzetek["pot"]))
             k.pokazi_delo(id_dela, povzetek)
@@ -389,6 +398,7 @@ class Okno(QMainWindow):
         k.odstrani.connect(self._odstrani)
         k.znova.connect(self._znova)
         k.preglej.connect(self._preglej)
+        k.oba_jezika.connect(self._oba_jezika)
         self.kartice.append(k)
         return k
 
@@ -616,9 +626,7 @@ class Okno(QMainWindow):
         QTimer.singleShot(15000, self.pladenj.hide)
 
     def _v_ospredje(self):
-        self.setWindowState(self.windowState() & ~Qt.WindowMinimized)
-        self.raise_()
-        self.activateWindow()
+        v_ospredje(self)
 
     # ---------- pregled ----------
 
@@ -632,9 +640,27 @@ class Okno(QMainWindow):
         okno.setWindowIcon(self.windowIcon())
         okno.spremenjeno.connect(self._delo_spremenjeno)
         okno.nov_izraz.connect(self._nov_izraz)
+        okno.isci.connect(self._isci_povsod)
         okno.zaprto.connect(self._pregled_zaprt)
         self.pregledi[delo.id] = okno
         okno.show()
+
+    def _oba_jezika(self, k):
+        self._preglej(k)
+        if okno := self.pregledi.get(k.id_dela):
+            okno.shrani_dvojni_pdf()
+
+    def _isci_povsod(self, izraz=""):
+        if not self.iskanje_povsod:
+            self.iskanje_povsod = IskanjeOkno(self, self.spomin)
+            self.iskanje_povsod.odpri.connect(self._odpri_zadetek)
+        self.iskanje_povsod.isci(izraz)
+
+    def _odpri_zadetek(self, id_dela, vrstica):
+        if k := next((k for k in self.kartice if k.id_dela == id_dela), None):
+            self._preglej(k)
+            if okno := self.pregledi.get(id_dela):
+                okno.pokazi_vrstico(vrstica)
 
     def _delo_spremenjeno(self, delo):
         for k in self.kartice:
@@ -652,7 +678,11 @@ class Okno(QMainWindow):
 
     def _besedilo(self):
         stran = Stran("Prevod krajšega besedila", 1240, drsi=False)
+        self.zgodovina = gumb("Zgodovina", self._odpri_zgodovino, "drugi", "Zadnja prevedena besedila")
+        stran.glava.addWidget(self.zgodovina)
         self.angleski, self.slovenski = PoljeBesedila(ime="branje"), PoljeBesedila(ime="branje")
+        self.moznosti_besedila = DrugeMoznosti(self.slovenski, self._poisci_moznosti)
+        self.moznosti_besedila.zamenjano.connect(self._zamenjano)
         self.pocisti_besedilo = gumb("Počisti", self._pocisti_besedilo, "povezava")
         self.kopiraj = gumb("Kopiraj", self._kopiraj, "povezava", "Kopiraj prevod")
         self.besed, self.stanje_besedila = napis("", "drobno"), napis("", "tiho")
@@ -670,6 +700,9 @@ class Okno(QMainWindow):
             stolpca.append(stolpec)
             glava = QHBoxLayout()
             glava.addWidget(napis(oznaka, "krepko", False))
+            if polje is self.slovenski:
+                self.namig_moznosti = napis("izberi besedo za druge možnosti", "tiho", False)
+                glava.addWidget(self.namig_moznosti)
             glava.addStretch()
             glava.addWidget(gumb_)
             stolpec.addLayout(glava)
@@ -699,6 +732,12 @@ class Okno(QMainWindow):
         vrsta.addStretch(1)
         vrsta.addWidget(self.prekini_besedilo)
         vrsta.addWidget(self.prevedi_besedilo)
+        self.dvojni_c = QCheckBox("Prevedi tudi z dvojnim Ctrl + C v drugih programih")
+        self.dvojni_c.setToolTip("Besedilo kjer koli izbereš in dvakrat zapored pritisneš C, ko držiš Ctrl. Prevajalnik mora biti odprt, lahko je pomanjšan.")
+        self.dvojni_c.setChecked(self.n["dvojni_ctrl_c"])
+        self.dvojni_c.toggled.connect(self._dvojni_c)
+        self.dvojni_c.setVisible(NA_VOLJO)
+        stran.dno.layout().addWidget(self.dvojni_c)
         self.angleski.textChanged.connect(self._osvezi_besedilo)
         self.slovenski.textChanged.connect(self._osvezi_besedilo)
         self._osvezi_besedilo()
@@ -710,6 +749,7 @@ class Okno(QMainWindow):
         self.prevedi_besedilo.setVisible(not self.besedilno)
         self.prekini_besedilo.setVisible(bool(self.besedilno))
         self.kopiraj.setVisible(bool(prevod))
+        self.namig_moznosti.setVisible(bool(prevod) and self.slovenski.width() > 330)
         self.pocisti_besedilo.setVisible(bool(izvirnik or prevod) and not self.besedilno)
         self.besed.setText(f"Besed: {len(izvirnik.split())}" if izvirnik else "")
 
@@ -718,24 +758,109 @@ class Okno(QMainWindow):
         self.opozorilo_besedila.setText("\n".join(opozorila))
         self.opozorila_besedila.setVisible(bool(opozorila))
 
-    def _pocisti_besedilo(self):
-        prej = self.angleski.toPlainText(), self.slovenski.toPlainText()
-
-        def vrni():
-            self.angleski.setPlainText(prej[0])
-            self.slovenski.setPlainText(prej[1])
-        self.angleski.clear()
-        self.slovenski.clear()
+    def _postavi_besedilo(self, angleski, slovenski, st=0):
+        self._shrani_besedilo()
+        self.angleski.setPlainText(angleski)
+        self.slovenski.setPlainText(slovenski)
+        self.st_besedila = st
         self._stanje_besedila("")
+
+    def _pocisti_besedilo(self):
+        prej = self.angleski.toPlainText(), self.slovenski.toPlainText(), self.st_besedila
+        self._postavi_besedilo("", "")
         self.angleski.setFocus()
-        self.obvestilo.pokazi("Besedilo je počiščeno.", "Razveljavi", vrni)
+        self.obvestilo.pokazi("Besedilo je počiščeno.", "Razveljavi", lambda: self._postavi_besedilo(*prej))
+
+    def _shrani_besedilo(self):
+        """Tvoji popravki prevoda ostanejo tudi v zgodovini."""
+        if self.st_besedila and (prevod := self.slovenski.toPlainText()).strip():
+            self.spomin.popravi_besedilo(self.st_besedila, prevod)
+
+    def _zgodovina_meni(self) -> QMenu:
+        meni = QMenu(self)
+        meni.setAttribute(Qt.WA_DeleteOnClose)
+        for st, dan, en, sl in self.spomin.besedila()[:15]:
+            zacetek = " ".join(en.split())
+            zacetek = (zacetek[:56].rstrip() + " …" if len(zacetek) > 58 else zacetek).replace("&", "&&")
+            meni.addAction(f"{zacetek}\t{kdaj(dan)}").triggered.connect(lambda _=False, v=(en, sl, st): self._iz_zgodovine(*v))
+        if not meni.actions():
+            meni.addAction("Tukaj bodo zadnja besedila, ki jih prevedeš.").setEnabled(False)
+        return meni
+
+    def _odpri_zgodovino(self):
+        self._shrani_besedilo()
+        meni = self._zgodovina_meni()
+        kje = self.zgodovina.mapToGlobal(self.zgodovina.rect().bottomRight())
+        kje.setX(kje.x() - meni.sizeHint().width())
+        meni.popup(kje)
+
+    def _iz_zgodovine(self, en, sl, st):
+        if self.besedilno:
+            return self.obvestilo.pokazi("Počakaj, da se prevod konča.")
+        prej = self.angleski.toPlainText(), self.slovenski.toPlainText(), self.st_besedila
+        self._postavi_besedilo(en, sl, st)
+        if prej[0].strip() and not prej[2]:             # še ni prevedeno, zato ga v zgodovini ni
+            self.obvestilo.pokazi("Prejšnje besedilo je zamenjano.", "Razveljavi", lambda: self._postavi_besedilo(*prej))
+
+    def _dvojni_c(self, da):
+        self.kopiranje.vklopljeno = NA_VOLJO and da
+        self.n["dvojni_ctrl_c"] = da
+        self.n.shrani()
+
+    def _iz_odlozisca(self, besedilo):
+        """Dvojni Ctrl + C v drugem programu: pokaže okno in besedilo takoj prevede."""
+        if QApplication.activeModalWidget():
+            return
+        self.zavihki.setCurrentIndex(BESEDILO)
+        self._v_ospredje()
+        if self.besedilno:
+            return self.obvestilo.pokazi("Počakaj, da se prejšnji prevod konča, in poskusi znova.")
+        self._iz_zgodovine(besedilo, "", 0)
+        self._prevedi_besedilo()
+
+    def _poisci_moznosti(self, od, do):
+        """Besedilo odstavka, v katerem je izbor; če odstavka v izvirniku ni mogoče zanesljivo najti, velja celo besedilo."""
+        if self.besedilno:
+            return None
+        en, sl = self.angleski.toPlainText(), self.slovenski.toPlainText()
+        a, b = sl.rfind("\n", 0, od) + 1, sl.find("\n", do)
+        b = len(sl) if b < 0 else b
+        vrstice, prevedene = ([v for v in t.split("\n") if v.strip()] for t in (en, sl))
+        if len(vrstice) == len(prevedene):
+            en = vrstice[sum(bool(v.strip()) for v in sl[:a].split("\n"))]
+        else:
+            a, b = 0, len(sl)
+        if len(en) > 12000:
+            self.obvestilo.pokazi("Besedilo je za to predolgo. Prevedi ga kot dokument, tam lahko druge možnosti poiščeš pri vsakem odstavku.")
+            return None
+        izrazi = izrazi_v_besedilu(self.slovarcek.izrazi, en), izrazi_v_besedilu(vgrajeni(self.n["stroka"]), en)
+        stroka, navodila = self.n["stroka"], self.n["navodila"]
+
+        def delo(preklic):
+            motor = self.motor(preklic)
+            (c, d), moznosti = druge_moznosti(en, sl[a:b], od - a, do - a, motor, stroka, navodila, *izrazi)
+            return (a + c, a + d), moznosti, motor.poraba.cena(motor.model)
+        return delo
+
+    def _zamenjano(self, prej, moznost):
+        self._shrani_besedilo()
+        self.obvestilo.pokazi(f"»{prej}« je zamenjano z »{moznost.besede}«.", "Vedno tako" if moznost.en and moznost.sl else "", lambda: self._vedno_tako(moznost))
+
+    def _vedno_tako(self, moznost):
+        d = NovIzraz(self, moznost.en, moznost.sl)
+        if d.exec() == QDialog.Accepted:
+            self._nov_izraz(*d.izraz())
+            self.obvestilo.pokazi("Izraz je shranjen v tvojem slovarčku.")
 
     def _kopiraj(self):
+        self._shrani_besedilo()
         QGuiApplication.clipboard().setText(self.slovenski.toPlainText())
         self.obvestilo.pokazi("Prevod je kopiran.")
 
     def _prevedi_besedilo(self):
         self._prevzemi_kljuc()
+        self._shrani_besedilo()
+        self.v_prevodu = self.angleski.toPlainText()
         besedilo, m = self.angleski.toPlainText(), Moznosti(self.n["stroka"], self.n["navodila"], list(self.slovarcek.izrazi), pregled=self.n["drugi_pregled"])
 
         def delo(preklic):
@@ -757,6 +882,7 @@ class Okno(QMainWindow):
         self._besedilo_koncano()
         prevod, opozorila, cena = izid
         self.slovenski.setPlainText(prevod)
+        self.st_besedila = self.spomin.zapisi_besedilo(self.v_prevodu, prevod)
         self._stanje_besedila(strosek(cena), opozorila=opozorila)
         self._osvezi_besedilo()
 
@@ -771,6 +897,7 @@ class Okno(QMainWindow):
 
     def _izrazi(self):
         stran = Stran("Strokovni izrazi", 1060, drsi=False)
+        stran.glava.addWidget(gumb("Išči v prevodih", lambda: self._isci_povsod(self.iskanje.text().strip()), "", "Kako je bil izraz že preveden (Ctrl + Shift + F)"))
         stran.glava.addWidget(gumb("Dodaj izraz", self._dodaj_izraz, "drugi"))
         v = stran.v
         v.setSpacing(12)
@@ -986,7 +1113,7 @@ class Okno(QMainWindow):
                   "Iz kliničnih poročil in zapisov pogovorov pred prevodom odstrani imena in druge podatke, po katerih bi se dalo osebo prepoznati.")
         o.vrstica("Osebna naročnina", 'Če prevajaš z naročnino Pro, Max ali Ultra, v <a href="https://claude.ai/settings/data-privacy-controls">nastavitvah zasebnosti '
                   "na claude.ai</a> preveri, da je uporaba tvojih podatkov za izboljševanje modelov izklopljena.").setOpenExternalLinks(True)
-        pocisti = gumb("Izbriši prevode", self._pocisti, namig="Izbriše seznam prevodov, popravke in shranjene odstavke, prevedene datoteke pa ostanejo.")
+        pocisti = gumb("Izbriši prevode", self._pocisti, namig="Izbriše seznam prevodov, zgodovino, popravke in shranjene odstavke, prevedene datoteke pa ostanejo.")
         o.vrstica("Kaj ostane pri tebi", "Ključ, slovarček, popravki in prevedeni odstavki so samo na tem računalniku.", pocisti)
         vrsta = QHBoxLayout()
         vrsta.addWidget(napis(f"{IME}, različica {RAZLICICA}", "drobno", False))
@@ -1074,11 +1201,14 @@ class Okno(QMainWindow):
     def _pocisti(self):
         if self.pregledi:
             return QMessageBox.information(self, IME, "Najprej zapri okna za pregled.")
-        odgovor = QMessageBox.question(self, IME, "Izbrišem seznam prevodov, ročne popravke in shranjene odstavke? Prevedene datoteke ostanejo. "
+        if self.iskanje_povsod:
+            self.iskanje_povsod.zapri()
+        odgovor = QMessageBox.question(self, IME, "Izbrišem seznam prevodov, zgodovino krajših besedil, ročne popravke in shranjene odstavke? Prevedene datoteke ostanejo. "
                                        "Ob ponovnem prevajanju istega dokumenta bo treba vse prevesti znova.")
         if odgovor == QMessageBox.Yes:
             self.obvestilo.zapri()
             self.spomin.pocisti()
+            self.st_besedila = 0
             for k in [k for k in self.kartice if k.stanje == "koncano"]:
                 self._zavrzi(k)
 
@@ -1087,6 +1217,10 @@ class Okno(QMainWindow):
             if not okno.close():
                 return e.ignore()
         self.obvestilo.zapri()
+        self._shrani_besedilo()
+        self.moznosti_besedila.zapri()
+        if self.iskanje_povsod:
+            self.iskanje_povsod.zapri()
         if self.nit:
             if QMessageBox.question(self, IME, "Prevajanje še teče. Ga prekinem in zaprem program? Že prevedeni del je shranjen.") != QMessageBox.Yes:
                 return e.ignore()

@@ -10,6 +10,7 @@ import sqlite3
 import sys
 import threading
 import time
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
@@ -32,7 +33,7 @@ def mapa_podatkov() -> Path:
 PRIVZETO = {
     "model": "claude-opus-5-6", "stroka": "psihologija", "navodila": "", "pokazi_izraze": False, "drugi_pregled": True,
     "pdf_izhod": "pdf", "izhodna_mapa": "", "poraba": {}, "tema": "", "velikost": 100,
-    "nacin": "", "povezano": False,         # narocnina (prek Claude Code) ali kljuc; povezano: naročnina je že preverjena
+    "nacin": "", "povezano": False, "dvojni_ctrl_c": False,         # narocnina (prek Claude Code) ali kljuc; povezano: naročnina je že preverjena
 }
 
 
@@ -154,6 +155,9 @@ def izrazi_v_besedilu(izrazi, besedilo: str):
 
 # ---------- spomin prevodov ----------
 
+NAJVEC_BESEDIL = 100
+
+
 class Spomin:
     """Že prevedeni odstavki. Po prekinitvi ali napaki se zato nič ne prevede (in plača) dvakrat."""
 
@@ -164,6 +168,7 @@ class Spomin:
         self._db.execute("CREATE TABLE IF NOT EXISTS prevodi (kljuc TEXT PRIMARY KEY, prevod TEXT NOT NULL)")
         self._db.execute("CREATE TABLE IF NOT EXISTS popravki (kljuc TEXT PRIMARY KEY, prevod TEXT NOT NULL)")
         self._db.execute("CREATE TABLE IF NOT EXISTS dela (id TEXT PRIMARY KEY, cas REAL NOT NULL, povzetek TEXT NOT NULL, podatki TEXT NOT NULL)")
+        self._db.execute("CREATE TABLE IF NOT EXISTS besedila (id INTEGER PRIMARY KEY, dan TEXT NOT NULL, en TEXT NOT NULL, sl TEXT NOT NULL)")
         self._db.commit()
 
     @staticmethod
@@ -217,9 +222,27 @@ class Spomin:
         with self._kljuc, self._db:
             self._db.execute("DELETE FROM dela WHERE id = ?", (id,))
 
+    # Zgodovina krajših besedil.
+    def zapisi_besedilo(self, en: str, sl: str) -> int:
+        """Isto besedilo je v zgodovini samo enkrat, z zadnjim prevodom. Vrne številko vnosa."""
+        with self._kljuc, self._db:
+            self._db.execute("DELETE FROM besedila WHERE en = ?", (en,))
+            st = self._db.execute("INSERT INTO besedila (dan, en, sl) VALUES (?, ?, ?)", (date.today().isoformat(), en, sl)).lastrowid
+            self._db.execute("DELETE FROM besedila WHERE id NOT IN (SELECT id FROM besedila ORDER BY id DESC LIMIT ?)", (NAJVEC_BESEDIL,))
+        return st
+
+    def popravi_besedilo(self, st: int, sl: str):
+        with self._kljuc, self._db:
+            self._db.execute("UPDATE besedila SET sl = ? WHERE id = ?", (sl, st))
+
+    def besedila(self) -> list[tuple[int, str, str, str]]:
+        """Številka, dan, izvirnik in prevod; najnovejša najprej."""
+        with self._kljuc:
+            return self._db.execute("SELECT id, dan, en, sl FROM besedila ORDER BY id DESC").fetchall()
+
     def pocisti(self):
         with self._kljuc:
-            for tabela in ("prevodi", "popravki", "dela"):
+            for tabela in ("prevodi", "popravki", "dela", "besedila"):
                 self._db.execute(f"DELETE FROM {tabela}")
             self._db.commit()
             self._db.execute("VACUUM")

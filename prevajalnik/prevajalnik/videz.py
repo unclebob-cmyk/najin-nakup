@@ -80,6 +80,12 @@ QPushButton[tipke="true"]:focus {{ border: 2px solid {poudarek}; padding: 7px 13
 #segment:disabled {{ color: {neaktivno}; }}
 #segment[tipke="true"]:focus {{ border: 2px solid {poudarek}; padding: 4px 10px; }}
 
+#plavajoci {{ background: {obvestilo}; color: {na_obvestilu}; border: none; border-radius: 8px; padding: 5px 11px; font-size: 13px; font-weight: 600; }}
+#plavajoci:hover {{ color: {obvestilo_poudarek}; }}
+#seznam_moznosti {{ background: {kartica}; border: 1px solid {rob}; }}
+#moznost {{ background: transparent; border: none; border-radius: 6px; padding: 0; text-align: left; }}
+#moznost:hover, #moznost:focus {{ background: {izbrano}; }}
+
 QCheckBox {{ spacing: 10px; padding: 4px 6px 4px 0; border: 1px solid transparent; border-radius: 8px; }}
 QCheckBox::indicator {{ width: 36px; height: 20px; image: url("{stikalo_ne}"); }}
 QCheckBox::indicator:checked {{ image: url("{stikalo_da}"); }}

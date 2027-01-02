@@ -10,8 +10,10 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 
 OZNAKA = re.compile(r"<g(\d+)>|</g(\d+)>|<x(\d+)/>")
+ZNAK = "◆"                 # na mestu slike, opombe ali enačbe, kadar besedilo vidi človek
 CRKA = re.compile(r"[^\W\d_]{2}", re.U)
 SAMO_NASLOV = re.compile(r"^(?:https?://|www\.|doi:|10\.\d{4,}/)\S+$|^\S+@\S+\.\w+$", re.I)
 
@@ -141,6 +143,75 @@ def popravi(izvirnik: str, prevod: str) -> str:
         rep = re.search(r"[\s.!?:;]*$", novo)
         novo = novo[:rep.start()] + manjkajo + novo[rep.start():]
     return novo
+
+
+BESEDE_IN_LOCILA = re.compile(rf"{ZNAK}|\w+|[^\w]")
+
+
+def za_branje(besedilo: str) -> str:
+    """Brez oznak za oblikovanje; kjer je slika, opomba ali enačba, je ◆."""
+    return OZNAKA.sub(lambda m: ZNAK if m[3] else "", besedilo)
+
+
+def prenesi_oznake(staro: str, novo: str) -> str:
+    """novo je popravljeno besedilo za branje. Oznake iz starega prevoda ostanejo ob besedah, ob katerih so bile."""
+    znaki: list[str] = []                                   # kar bralec vidi; <x1/> je en znak
+    g_pred: dict[int, list[str]] = {}                       # oznake <gN> in </gN> pred znakom s to številko
+    konec = 0
+    for m in OZNAKA.finditer(staro):
+        znaki += staro[konec:m.start()]
+        konec = m.end()
+        if m[3]:
+            znaki.append(m[0])
+        else:
+            g_pred.setdefault(len(znaki), []).append(m[0])
+    znaki += staro[konec:]
+    vidno = [ZNAK if z.startswith("<x") and len(z) > 1 else z for z in znaki]
+    # Primerjamo po besedah, da se zamenjana beseda ne sestavi iz črk stare in nove.
+    a, b = [BESEDE_IN_LOCILA.findall(niz) for niz in ("".join(vidno), novo)]
+    izhod, mesto = [], 0
+
+    def prepisi(koliko: int, besedilo: str | None):
+        """Naslednjih toliko starih znakov prepiše ali pa jih nadomesti z besedilom; oznake ostanejo."""
+        nonlocal mesto
+        izhod.extend(g_pred.get(mesto, ()) if koliko else ())
+        if besedilo is not None:
+            izhod.append(besedilo.replace(ZNAK, ""))        # novega ◆ ni s čim povezati
+        for n in range(koliko):
+            if n:
+                izhod.extend(g_pred.get(mesto, ()))
+            if besedilo is None or znaki[mesto] != vidno[mesto]:
+                izhod.append(znaki[mesto])
+            mesto += 1
+    for kaj, a1, a2, b1, b2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        prepisi(sum(map(len, a[a1:a2])), None if kaj == "equal" else "".join(b[b1:b2]))
+    izhod += g_pred.get(len(znaki), ())
+    return "".join(izhod)
+
+
+def zamenjave(staro: str, novo: str) -> list[tuple[int, int, str]] | None:
+    """Kaj v starem besedilu zamenjati, da nastane novo: (od, do, novo). None, če bi se premaknila slika ali opomba."""
+    a, b = [BESEDE_IN_LOCILA.findall(niz) for niz in (staro, novo)]
+    vse, mesto = [], 0
+    for kaj, a1, a2, b1, b2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        dolzina = sum(map(len, a[a1:a2]))
+        if kaj != "equal":
+            if ZNAK in a[a1:a2] or ZNAK in b[b1:b2]:
+                return None
+            vse.append((mesto, mesto + dolzina, "".join(b[b1:b2])))
+        mesto += dolzina
+    return vse
+
+
+KONEC_POVEDI = re.compile(r"[.!?…][»«”\")\]]*\s+(?=[»„“\"(\[]?[A-ZČŠŽ])")
+
+
+def poved_okoli(besedilo: str, od: int, do: int) -> tuple[int, int]:
+    """Meji povedi, v kateri je izbrano besedilo."""
+    meje = [0, *(m.end() for m in KONEC_POVEDI.finditer(besedilo)), len(besedilo)]
+    a = max(m for m in meje if m <= od)
+    b = min((m for m in meje if m >= do and m > a), default=len(besedilo))
+    return a, a + len(besedilo[a:b].rstrip())
 
 
 STEVILO = re.compile(r"\d+(?:[.,\u00a0\u202f ]\d{3})*(?:[.,]\d+)?")

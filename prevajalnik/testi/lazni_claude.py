@@ -46,6 +46,10 @@ if nacin == "zavrnitev" and "opus" in moznost("--model"):
     konec("invalid_request", stop_reason="refusal", result="API Error")
 if "blocks" in moznost("--json-schema"):
     odgovor = {"blocks": [{"kind": "paragraph", "text": "Stran »ena«.", "rows": []}]}
+elif "alternatives" in moznost("--json-schema"):
+    poved = json.loads(vhod[0]["text"].rsplit("\n\n", 1)[1])["sentence"]
+    pred, izbrano, za = poved.replace("⟧", "⟦").split("⟦")
+    odgovor = {"alternatives": [{"wording": "majčken", "sentence": f"{pred}majčken{za}", "note": "pogovorno", "source_term": "small", "base_form": "majčken"}]}
 else:
     odgovor = {"translations": [{"id": o["id"], "text": "Vzorec je bil majhen."} for o in json.loads(vhod[0]["text"])["segments"]]}
 konec(omejitev={"status": "rejected", "resetsAt": do, "isUsingOverage": True} if nacin == "doplacilo" else {"status": "allowed", "isUsingOverage": False},
