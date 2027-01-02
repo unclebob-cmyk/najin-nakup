@@ -1,6 +1,6 @@
 # Prevajalnik strokovnih besedil
 
-Program za računalnik (Windows in Mac), ki strokovna besedila prevaja iz angleščine v slovenščino. Prevod dobiš v enaki obliki, kot jo ima izvirnik: slike, tabele, opombe, enačbe in slogi ostanejo na svojem mestu.
+Program za Windows, ki strokovna besedila prevaja iz angleščine v slovenščino. Prevod dobiš v enaki obliki, kot jo ima izvirnik: slike, tabele, opombe, enačbe in slogi ostanejo na svojem mestu.
 
 | Datoteka | Prevod |
 |---|---|
@@ -17,16 +17,14 @@ Starejše datoteke .doc in .ppt najprej odpri v Wordu ali PowerPointu in jih shr
 
 ## Namestitev
 
-1. Na GitHubu odpri zavihek **Actions**, izberi **Prevajalnik** in zadnji zeleni zagon. Na dnu strani pod **Artifacts** prenesi `Prevajalnik-Windows` ali `Prevajalnik-Mac` (za računalnike Mac s čipom Apple). Za prenos moraš biti prijavljen v GitHub. Paket je na voljo 90 dni; novega narediš z gumbom **Run workflow**.
-2. Razširi preneseni zip in zaženi program.
-   - **Windows** ob prvem zagonu opozori, da programa ne pozna, ker ni plačljivo podpisan. Klikni **Več informacij** in **Vseeno zaženi**.
-   - **Mac:** program povleci med aplikacije in ga odpri. Ko ga sistem zavrne, pojdi v **Sistemske nastavitve → Zasebnost in varnost** in klikni **Vseeno odpri**.
+1. Na GitHubu odpri zavihek **Actions**, izberi **Prevajalnik** in zadnji zeleni zagon. Na dnu strani pod **Artifacts** prenesi `Prevajalnik-Windows`. Za prenos moraš biti prijavljen v GitHub. Paket je na voljo 90 dni; novega narediš z gumbom **Run workflow**.
+2. Razširi preneseni zip in zaženi `Prevajalnik.exe`. Ob prvem zagonu Windows opozori, da programa ne pozna, ker ni plačljivo podpisan. Klikni **Več informacij** in **Vseeno zaženi**.
 3. Na prvi strani programa izberi, kako ga povežeš s Claudom:
 
 | | Z naročnino, brez doplačila | S ključem, plačilo po porabi |
 |---|---|---|
 | Kaj potrebuješ | naročnino Pro, Max, Ultra ali Team | račun na [platform.claude.com](https://platform.claude.com/settings/keys) z dobroimetjem |
-| Kako povežeš | Kopiraj ukaz iz programa in ga prilepi v Windows PowerShell oziroma Terminal. Namesti Claude Code in odpre prijavo v brskalniku. | V program prilepi ključ. |
+| Kako povežeš | Kopiraj ukaz iz programa in ga prilepi v Windows PowerShell. Namesti Claude Code in odpre prijavo v brskalniku. | V program prilepi ključ. |
 | Omejitev | Šteje se v isto omejitev kot pogovori s Claudom. Ko jo dosežeš, program pove, kdaj lahko nadaljuješ. | Kolikor je dobroimetja. |
 
 Brezplačni račun Claude ne zadošča. Naročniki Max, Ultra in Team lahko vsak mesec prevzamejo tudi [brezplačno dobroimetje za ključ](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans).
@@ -76,7 +74,7 @@ Strojni prevod pred objavo ali strokovno rabo vedno preglej, posebej številke, 
 - **Z naročnino** ni doplačila. Program zažene Claude Code s tvojo prijavo, ki je sam ne vidi, in ne uporabi nobenega ključa. Če imaš pri Claudu vklopljeno plačljivo dodatno porabo (Settings → Usage → Usage credits) in bi začel zaračunavati, se program ustavi, zaračuna pa se lahko kos besedila, ki se takrat že prevaja. Da se to ne more zgoditi, jo izklopi. Ta način je namenjen osebni rabi, zato naj se vsak prijavi s svojim računom.
 - **S ključem** plačaš porabo. Groba ocena za knjigo s 300 stranmi je z drugim pregledom od 7 do 16 dolarjev, brez njega pa od 5 do 11 dolarjev z modelom Opus 5.6 in približno pol manj s Sonnet 5.6. Program po prvih prevodih ceno ocenjuje po dejanski porabi.
 - Besedilo dokumentov se pošlje podjetju Anthropic. Opus 5.6 zahteva 30-dnevno hrambo zahtev. Iz kliničnih poročil in zapisov pogovorov pred prevodom odstrani podatke, po katerih bi se dalo osebo prepoznati. Pri osebni naročnini (Pro, Max, Ultra) v [nastavitvah zasebnosti](https://claude.ai/settings/data-privacy-controls) preveri, da je uporaba podatkov za izboljševanje modelov izklopljena.
-- Ključ je v Upravitelju poverilnic (Windows) oziroma Verigi ključev (Mac). Slovarček, popravki in prevedeni odstavki so samo na tvojem računalniku.
+- Ključ je v Upravitelju poverilnic sistema Windows. Slovarček, popravki in prevedeni odstavki so samo na tvojem računalniku.
 
 ## Za razvoj
 

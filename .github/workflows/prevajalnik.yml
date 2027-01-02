@@ -12,15 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   sestavi:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - sistem: windows-latest
-            ime: Prevajalnik-Windows
-          - sistem: macos-latest
-            ime: Prevajalnik-Mac
-    runs-on: ${{ matrix.sistem }}
+    runs-on: windows-latest
     timeout-minutes: 30
     defaults:
       run:
@@ -43,16 +35,11 @@ jobs:
           QT_QPA_PLATFORM: offscreen
       - name: Preizkus sestavljenega programa
         run: |
-          if [ "$RUNNER_OS" = Windows ]; then program=dist/Prevajalnik.exe; else program=dist/Prevajalnik.app/Contents/MacOS/Prevajalnik; fi
-          izid=0; "$program" --samotest || izid=$?
+          izid=0; dist/Prevajalnik.exe --samotest || izid=$?
           cat "$PREVAJALNIK_IZPIS"
           exit $izid
-      - name: Paket za Mac
-        if: runner.os == 'macOS'
-        # ditto ohrani povezave in dovoljenja, ki jih navaden zip izgubi
-        run: ditto -c -k --keepParent dist/Prevajalnik.app dist/Prevajalnik-Mac.zip && rm -rf dist/Prevajalnik.app dist/Prevajalnik
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.ime }}
+          name: Prevajalnik-Windows
           path: prevajalnik/dist/*
           if-no-files-found: error
