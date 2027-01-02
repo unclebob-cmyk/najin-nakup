@@ -574,9 +574,6 @@ class Zavihki(QWidget):
         self.gumbi[i].setChecked(True)
         self.strani.setCurrentIndex(i)
 
-    def setTabEnabled(self, i, da):
-        self.gumbi[i].setEnabled(da)
-
     def resizeEvent(self, e):
         super().resizeEvent(e)
         ozko = self.width() < self.MEJA
