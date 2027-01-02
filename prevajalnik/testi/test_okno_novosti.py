@@ -226,10 +226,16 @@ PRAVE_TIPKE = """
 import subprocess, sys, time
 from ctypes import windll
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
-from prevajalnik.odlozisce import DvojnoKopiranje, VK_C, VK_CONTROL, tipki
+from PySide6.QtWidgets import QApplication, QWidget
+from prevajalnik.odlozisce import DvojnoKopiranje, VK_C, VK_CONTROL, tipki, v_ospredje
 app, prejeto = QApplication([]), []
 tipka = lambda koda, dol: windll.user32.keybd_event(koda, 0, 0 if dol else 2, 0)
+# Pravi Ctrl + C bi v konzoli prekinil preizkuse, zato ga pritisnemo samo, kadar ga dobi to okno.
+okno = QWidget(); v_ospredje(okno); QTest.qWait(200)
+tipka(0x12, True); windll.user32.SetForegroundWindow(int(okno.winId())); tipka(0x12, False); QTest.qWait(300)
+if windll.user32.GetForegroundWindow() != int(okno.winId()):
+    sys.exit(77)
+QApplication.activeWindow = lambda: None        # kakor da bi bilo v ospredju okno drugega programa
 d = DvojnoKopiranje(app); d.vklopljeno = True; d.besedilo.connect(prejeto.append)
 tipka(VK_CONTROL, True); tipka(VK_C, True); QTest.qWait(50)
 try:
