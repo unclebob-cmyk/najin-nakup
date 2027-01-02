@@ -137,7 +137,13 @@ def samotest() -> int:
         print("NAPAKA sistemska shramba za ključ ni na voljo")
         return 1
     print("v redu shramba ključa:", shramba.__module__)
-    from .gui import preizkusi_okno
+    from .gui import preizkusi_okno, pripravi_aplikacijo
+    pripravi_aplikacijo()
+    from .sistem import EnaKopija
+    kopija = EnaKopija()
+    assert kopija.prva([]) and kopija.streznik.isListening()
+    kopija.sprosti()
+    print("v redu ena kopija programa")
     preizkusi_okno()
     print("v redu okno")
     return 0

@@ -44,6 +44,17 @@ def test_epub(tmp_path, prevedi):
     assert re.search(r"HEART FAILURE</dc:title><dc:language>sl<", z.read("OPS/c.opf").decode())
 
 
+def test_epub_s_povrsnim_zapisom(tmp_path, prevedi):
+    """Značke, kot so dovoljene v HTML, ne pa v knjigi: brez narekovajev, brez zaključka, lastnost brez vrednosti."""
+    stran = ('<html xmlns="http://www.w3.org/1999/xhtml"><head><meta charset=utf-8><title>x</title></head><body><h1 class=naslov>The study</h1>'
+             '<p>See <img src=a/x.png alt="5 > 4" hidden> the figure.<br></br>It was small.</p><hr><p class=k>Last one.</p></body></html>')
+    r, motor = prevedi(epub(tmp_path / "a.epub", **{"OPS/a b.xhtml": stran}), Motor(str.upper))
+    poslano = [re.sub(r"<[^>]+>", "|", o["text"]) for k in motor.klici for o in k[0]]
+    assert {"The study", "See | the figure.|It was small.", "Last one."} <= set(poslano)
+    nova = zipfile.ZipFile(r.delo.datoteke[0]).read("OPS/a b.xhtml").decode()
+    assert '<h1 class="naslov">THE STUDY</h1>' in nova and '<img src="a/x.png" alt="5 &gt; 4" hidden="hidden"/>' in nova and ".png&gt;" not in nova
+
+
 def test_epub_z_zascito(tmp_path):
     pot = epub(tmp_path / "a.epub", **{"META-INF/encryption.xml": '<e><CipherReference URI="OPS/a%20b.xhtml"/></e>'})
     with pytest.raises(NapakaDatoteke, match="DRM"):

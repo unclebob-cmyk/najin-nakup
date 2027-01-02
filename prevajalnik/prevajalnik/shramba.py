@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import io
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -13,7 +15,9 @@ import time
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
+from typing import Callable
 
+log = logging.getLogger(__name__)
 STORITEV = "Prevajalnik strokovnih besedil"
 
 
@@ -28,6 +32,16 @@ def mapa_podatkov() -> Path:
         mapa = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "prevajalnik"
     mapa.mkdir(parents=True, exist_ok=True)
     return mapa
+
+
+def zapisi_celo(pot: Path, pisi: Callable[[Path], object]):
+    """Piše v začasno datoteko in jo šele celo postavi na mesto. Ob izpadu elektrike ali polnem disku tako ostane prejšnja."""
+    zacasna = pot.with_name(pot.name + ".tmp")
+    try:
+        pisi(zacasna)
+        zacasna.replace(pot)
+    finally:
+        zacasna.unlink(missing_ok=True)
 
 
 PRIVZETO = {
@@ -50,9 +64,10 @@ class Nastavitve(dict):
             pass
 
     def shrani(self):
-        zacasna = self.pot.with_suffix(".tmp")
-        zacasna.write_text(json.dumps(self, ensure_ascii=False, indent=1), "utf-8")
-        zacasna.replace(self.pot)
+        try:
+            zapisi_celo(self.pot, lambda p: p.write_text(json.dumps(self, ensure_ascii=False, indent=1), "utf-8"))
+        except OSError as e:            # datoteko ima ta hip npr. protivirusni program; zapiše se ob naslednji spremembi
+            log.warning("nastavitve: %r", e)
 
 
 # ---------- ključ ----------
@@ -91,24 +106,31 @@ def shrani_kljuc(kljuc: str):
 
 # ---------- slovarček ----------
 
+NASLOVI_STOLPCEV = ({"angleško", "anglesko", "angleščina", "angleški izraz", "english", "en", "eng", "source", "term"},
+                    {"slovensko", "slovenščina", "slovenski izraz", "slovene", "slovenian", "sl", "slo", "target", "prevod", "translation"})
+
+
 class Slovarcek:
     """Uporabnikovi strokovni izrazi (angleško → slovensko). Datoteka CSV se odpre tudi v Excelu."""
 
     def __init__(self, pot: Path | None = None):
         self.pot = pot or mapa_podatkov() / "slovarcek.csv"
+        self.neshranjen = False
         self.izrazi: list[tuple[str, str]] = self.preberi(self.pot) if self.pot.exists() else []
 
     @staticmethod
     def preberi(pot: Path) -> list[tuple[str, str]]:
         surovo = Path(pot).read_bytes()
         try:
-            besedilo = surovo.decode("utf-8-sig")
+            besedilo = surovo.decode("utf-16" if surovo[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")      # Excelov »Besedilo Unicode« je UTF-16
         except UnicodeDecodeError:
             besedilo = surovo.decode("cp1250", "replace")      # Excel v slovenskih Oknih
-        prva = besedilo.split("\n", 1)[0]
-        locilo = max(";\t,", key=prva.count)
-        vrstice = [(v[0].strip(), v[1].strip()) for v in csv.reader(besedilo.splitlines(), delimiter=locilo) if len(v) >= 2]
-        return [v for v in vrstice if all(v) and [x.lower() for x in v] != ["angleško", "slovensko"]]
+        # Ločilo je tisto, ki razdeli največ vrstic; vejice so lahko tudi v samih izrazih.
+        razdeljeno = [[v for v in csv.reader(io.StringIO(besedilo, newline=""), delimiter=locilo) if len(v) >= 2] for locilo in ";\t,"]
+        vrstice = [(" ".join(v[0].split()), " ".join(v[1].split())) for v in max(razdeljeno, key=len)]
+        if vrstice and all(ime.lower() in imena for ime, imena in zip(vrstice[0], NASLOVI_STOLPCEV)):
+            del vrstice[0]
+        return [v for v in vrstice if all(v)]
 
     @staticmethod
     def zapisi(pot: Path, izrazi):
@@ -118,7 +140,13 @@ class Slovarcek:
             w.writerows(izrazi)
 
     def shrani(self):
-        self.zapisi(self.pot, self.izrazi)
+        """Če je datoteka odprta v Excelu, izrazi veljajo naprej, zapišejo pa se ob naslednji priložnosti."""
+        try:
+            zapisi_celo(self.pot, lambda p: self.zapisi(p, self.izrazi))
+            self.neshranjen = False
+        except OSError as e:
+            log.warning("slovarček: %r", e)
+            self.neshranjen = True
 
     def dodaj(self, novi):
         """Nov prevod istega izraza zamenja starega."""
@@ -164,12 +192,47 @@ class Spomin:
     def __init__(self, pot: Path | None = None):
         self.pot = pot or mapa_podatkov() / "spomin.db"
         self._kljuc = threading.Lock()
+        self.obnovljen = False
+        try:
+            self._odpri()
+        except sqlite3.OperationalError:            # zaklenjena ali nedostopna, ne pokvarjena
+            raise
+        except sqlite3.DatabaseError as e:
+            log.warning("shramba: %r", e)
+            self._obnovi()
+
+    @property
+    def _pokvarjena(self) -> Path:
+        return self.pot.with_name(f"{self.pot.stem} (pokvarjen){self.pot.suffix}")
+
+    def _odpri(self):
         self._db = sqlite3.connect(self.pot, check_same_thread=False)
         self._db.execute("CREATE TABLE IF NOT EXISTS prevodi (kljuc TEXT PRIMARY KEY, prevod TEXT NOT NULL)")
         self._db.execute("CREATE TABLE IF NOT EXISTS popravki (kljuc TEXT PRIMARY KEY, prevod TEXT NOT NULL)")
         self._db.execute("CREATE TABLE IF NOT EXISTS dela (id TEXT PRIMARY KEY, cas REAL NOT NULL, povzetek TEXT NOT NULL, podatki TEXT NOT NULL)")
         self._db.execute("CREATE TABLE IF NOT EXISTS besedila (id INTEGER PRIMARY KEY, dan TEXT NOT NULL, en TEXT NOT NULL, sl TEXT NOT NULL)")
         self._db.commit()
+        if (stanje := self._db.execute("PRAGMA quick_check(1)").fetchone()[0]) != "ok":       # 200 MB pregleda v desetinki sekunde
+            raise sqlite3.DatabaseError(stanje)
+
+    def _obnovi(self):
+        """Pokvarjeno datoteko (npr. po izpadu elektrike) shrani pod drugim imenom in iz nje reši, kar se da prebrati."""
+        self._db.close()
+        pokvarjena = self._pokvarjena
+        for konec in ("", "-journal"):
+            if (del_ := Path(f"{self.pot}{konec}")).exists():
+                del_.replace(f"{pokvarjena}{konec}")
+        self._odpri()
+        self.obnovljen = True
+        stara = sqlite3.connect(pokvarjena)
+        for tabela in ("prevodi", "popravki", "dela", "besedila"):
+            try:
+                for v in stara.execute(f"SELECT * FROM {tabela} NOT INDEXED"):
+                    self._db.execute(f"INSERT OR IGNORE INTO {tabela} VALUES ({', '.join('?' * len(v))})", v)
+            except sqlite3.DatabaseError as e:
+                log.warning("obnova, %s: %r", tabela, e)
+        self._db.commit()
+        stara.close()
 
     @staticmethod
     def kljuc(*deli) -> str:
@@ -246,3 +309,5 @@ class Spomin:
                 self._db.execute(f"DELETE FROM {tabela}")
             self._db.commit()
             self._db.execute("VACUUM")
+        for konec in ("", "-journal"):
+            Path(f"{self._pokvarjena}{konec}").unlink(missing_ok=True)

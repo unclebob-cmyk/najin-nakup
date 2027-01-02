@@ -261,6 +261,21 @@ def napacen_jezik(izvirnik: str, prevod: str) -> bool:
     return tuje >= 2 and tuje > 0.06 * len(besede)
 
 
+DRUGE = TUJE | frozenset("le la les des et est une dans pour que qui el los las del por con una il di che per è sono dello della zu den dem ein eine mit auf für im i u".split())
+
+
+def tuj_izvirnik(besedilo: str) -> str:
+    """Opozorilo, če besedilo za prevod očitno ni angleško. Pri kratkem ali nejasnem molči."""
+    besede = [b for b in BESEDE.findall(brez_oznak(besedilo).lower())]
+    if len(besede) < 30:
+        return ""
+    angleske, slovenske, druge = (sum(b in seznam for b in besede) / len(besede) for seznam in (ANGLESKE, SLOVENSKE, DRUGE))
+    if max(slovenske, druge) < 0.1 or max(slovenske, druge) < 2 * angleske:
+        return ""
+    tuje = sum(b in TUJE for b in besede) / len(besede)
+    return "Besedilo je videti že v slovenščini." if slovenske > druge and tuje < 0.02 else "Besedilo je videti v drugem jeziku, program pa prevaja iz angleščine."
+
+
 def nepopoln(izvirnik: str, prevod: str) -> bool:
     """Slovenski prevod je približno tako dolg kot izvirnik. Precej krajši je verjetno povzetek ali pa se je prekinil."""
     a, b = len(brez_oznak(izvirnik).strip()), len(brez_oznak(prevod).strip())

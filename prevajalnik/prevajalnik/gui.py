@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt, QThread, QTimer, Signal
@@ -16,7 +17,7 @@ from . import IME, RAZLICICA
 from .claude import MODELI, ClaudeMotor
 from .delavci import Branje, Delavec, Opravilo, nedokoncana
 from .delo import Delo
-from .formati import KONCNICE
+from .formati import KONCNICE, je_izdelek
 from .gradniki import (
     Dvojica, Kartica, Namig, Obvestilo, Odlaganje, Odsek, PoljeBesedila, Povezava, Prednosti, Segmenti, Spusti, Stran, Zavihki, gumb, nastavi_napis, napis, kdaj, obseg, odpri_pot,
     strosek, velikost_okna,
@@ -28,6 +29,7 @@ from .okno_moznosti import DrugeMoznosti
 from .okno_pregled import NovIzraz, PregledOkno
 from .prevod import Moznosti, druge_moznosti, kljuc_porabe, oceni, prevedi_besedilo
 from .shramba import Nastavitve, Slovarcek, Spomin, izrazi_v_besedilu, mapa_podatkov, preberi_kljuc, shrani_kljuc
+from .sistem import EnaKopija, budno
 from .stroka import PODROCJA, druge_oblike, je_psihologija, vgrajeni, viri
 from .videz import BARVE, ikona, ikona_crta, pripravi_aplikacijo, uporabi_temo
 
@@ -184,6 +186,9 @@ class IzraziPredPrevodom(QDialog):
 
 
 class Okno(QMainWindow):
+    zapiram = Signal()              # okno se zapira; kar v ozadju še teče, se konča samo
+    nepricakovano = Signal()        # napaka, ki je program ni predvidel
+
     def __init__(self, motor=None):
         """motor(preklic) naredi povezavo s prevajalnikom; preizkusi podajo nadomestnega."""
         super().__init__()
@@ -202,6 +207,7 @@ class Okno(QMainWindow):
         self.delavec = self.nit = self.preverjanje = self.besedilno = self.trenutna = self.pladenj = None
         self.uspele: list[Kartica] = []         # v tem prevajanju
         self.iskanje_povsod = None              # okno za iskanje po prevodih
+        self.opozorjeno = False                 # da slovarčka ni mogoče shraniti
         self.obstalo = False                    # ob izhodu še teče klic, ki se ne odzove
         # Prikazano krajše besedilo v zgodovini in njegov izvirnik, izvirnik, ki se ravno prevaja, ter dosedanji strošek.
         self.st_besedila, self.en_besedila, self.v_prevodu, self.cena_besedila = 0, "", "", 0.0
@@ -220,6 +226,7 @@ class Okno(QMainWindow):
             polje.setAcceptDrops(False)         # spuščeno datoteko naj dobi okno
         self.obvestilo = Obvestilo(self.zavihki.strani)
         self.obvestilo.odmik = lambda: self.zavihki.strani.currentWidget().visina_podnozja()
+        self.nepricakovano.connect(self._nepricakovano)
         self.spusti = Spusti(self.zavihki)
         QShortcut(QKeySequence.Open, self).activated.connect(lambda: self.nit or self._izberi_datoteke())
         QShortcut(QKeySequence.Find, self).activated.connect(self._isci)
@@ -412,13 +419,13 @@ class Okno(QMainWindow):
         for pot in poti:
             if pot.is_dir():
                 try:
-                    vsebina = sorted(p for p in pot.iterdir() if p.suffix.lower() in KONCNICE and not p.name.startswith("~$"))
+                    vsebina = sorted(p for p in pot.iterdir() if p.suffix.lower() in KONCNICE and not p.name.startswith("~$") and not je_izdelek(p))
                 except OSError:
                     vsebina = []
                 if vsebina:
                     self.dodaj(vsebina)
                 else:
-                    QMessageBox.information(self, IME, f"V mapi »{pot.name}« ni datotek PDF, Word, PowerPoint, EPUB ali TXT.")
+                    QMessageBox.information(self, IME, f"V mapi »{pot.name}« ni datotek za prevod (PDF, Word, PowerPoint, EPUB ali TXT).")
                 continue
             k = next((k for k in self.kartice if k.pot == pot and k.stanje != "koncano"), None)
             if not k:
@@ -446,7 +453,8 @@ class Okno(QMainWindow):
             k.nastavi("napaka", napaka, True)
         else:
             literatura = [f"Seznam literature (vnosov: {dok.literatura}) ostane v izvirniku."] if dok.literatura else []
-            k.nastavi("pripravljeno", " ".join([dok.opis[0].upper() + dok.opis[1:] + ".", *literatura, *dok.opozorila]))
+            opis = " ".join([dok.opis[0].upper() + dok.opis[1:] + ".", *literatura, *dok.opozorila])
+            k.nastavi("pripravljeno", f"{dok.jezik} {opis}".strip(), bool(dok.jezik))
         self._osvezi()
 
     def _pdf_spremenjen(self):
@@ -558,6 +566,7 @@ class Okno(QMainWindow):
             k.nastavi("dela", "Čaka na vrsto …")
             k.vrstica.hide()
         self.nit.start()
+        budno(True)
         self._osvezi()
 
     def _napredek(self, k, faza, delez):
@@ -578,8 +587,7 @@ class Okno(QMainWindow):
         QApplication.alert(self)
         if d.exec() == QDialog.Accepted:
             if d.shrani.isChecked():
-                self.slovarcek.dodaj(d.za_slovarcek())
-                self._napolni_izraze()
+                self._dodaj_v_slovarcek(d.za_slovarcek())
             self.delavec.odgovori(d.tabela.izrazi())
         else:
             self.delavec.prekini()
@@ -607,6 +615,7 @@ class Okno(QMainWindow):
             QTimer.singleShot(0, lambda: self.zavihki.setCurrentIndex(NASTAVITVE))
 
     def _konec(self):
+        budno(False)
         self.nit.deleteLater()
         self.nit = self.delavec = self.trenutna = None
         self.prekini.setEnabled(True)
@@ -631,6 +640,17 @@ class Okno(QMainWindow):
 
     def _v_ospredje(self):
         v_ospredje(self)
+
+    def iz_druge_kopije(self, poti):
+        """Program je bil odprt še enkrat ali pa je bila datoteka spuščena na njegovo ikono."""
+        self._v_ospredje()
+        if poti and not QApplication.activeModalWidget():
+            self.zavihki.setCurrentIndex(DOKUMENTI)
+            self.dodaj(poti)
+
+    def _nepricakovano(self):
+        if not self.obvestilo.isVisible():
+            self.obvestilo.pokazi("Nekaj ni uspelo. Podrobnosti so v dnevniku (Nastavitve → Odpri dnevnik).")
 
     # ---------- pregled ----------
 
@@ -672,8 +692,7 @@ class Okno(QMainWindow):
                 k.pokazi_delo(delo.id, delo.povzetek())
 
     def _nov_izraz(self, en, sl):
-        self.slovarcek.dodaj([(en, sl)])
-        self._napolni_izraze()
+        self._dodaj_v_slovarcek([(en, sl)])
 
     def _pregled_zaprt(self, delo):
         self.pregledi.pop(delo.id).deleteLater()
@@ -996,12 +1015,30 @@ class Okno(QMainWindow):
             vir.setIcon(QIcon())
             vir.setForeground(self.tabela.palette().link())
             self.tabela.blockSignals(False)
+        if en and sl:                           # velja zadnji vpisani prevod, zato istega izraza ni v dveh vrsticah
+            self.tabela.blockSignals(True)
+            for v in reversed(range(self.tabela.rowCount())):
+                if v != celica.row() and self.tabela.izraz(v)[0].lower() == en.lower():
+                    self.tabela.removeRow(v)
+            self.tabela.blockSignals(False)
         self._shrani_slovarcek()
+
+    def _dodaj_v_slovarcek(self, izrazi):
+        self.slovarcek.dodaj(izrazi)
+        self._slovarcek_shranjen()
+        self._napolni_izraze()
+
+    def _slovarcek_shranjen(self):
+        if self.slovarcek.neshranjen and not self.opozorjeno:
+            QTimer.singleShot(0, lambda: QMessageBox.warning(self, IME, "Slovarčka ni bilo mogoče shraniti, ker je datoteka slovarcek.csv verjetno odprta v Excelu. "
+                                                             "Zapri jo; izrazi veljajo že zdaj, shranijo pa se ob naslednji spremembi ali ko zapreš program."))
+        self.opozorjeno = self.slovarcek.neshranjen
 
     def _shrani_slovarcek(self):
         izrazi = [self.tabela.izraz(v) for v in range(self.tabela.rowCount()) if self.tabela.item(v, 2).text() == MOJ]
         self.slovarcek.izrazi = sorted((i for i in izrazi if all(i)), key=lambda i: i[0].lower())
         self.slovarcek.shrani()
+        self._slovarcek_shranjen()
         self._osvezi_izbris()
 
     def _brisi_izraze(self):
@@ -1017,8 +1054,7 @@ class Okno(QMainWindow):
             self.obvestilo.pokazi(f"Izbrisano iz tvojega slovarčka. Izrazov: {stevilo}.", "Razveljavi", lambda: self._vrni_slovarcek(prej))
 
     def _vrni_slovarcek(self, izrazi):
-        self.slovarcek.dodaj(izrazi)
-        self._napolni_izraze()
+        self._dodaj_v_slovarcek(izrazi)
 
     def _uvozi(self):
         pot, _ = QFileDialog.getOpenFileName(self, "Uvozi izraze", "", "Tabela CSV (*.csv *.txt *.tsv)")
@@ -1031,8 +1067,7 @@ class Okno(QMainWindow):
         if not izrazi:
             return QMessageBox.warning(self, IME, "V datoteki ni izrazov. V prvem stolpcu naj bo angleški izraz, v drugem slovenski. "
                                        "V Excelu tabelo shrani kot CSV.")
-        self.slovarcek.dodaj(izrazi)
-        self._napolni_izraze()
+        self._dodaj_v_slovarcek(izrazi)
         self.obvestilo.pokazi(f"Uvoženih izrazov: {len(izrazi)}.")
 
     def _izvozi(self):
@@ -1244,7 +1279,11 @@ class Okno(QMainWindow):
                 return e.ignore()
             self.delavec.prekini()
             self.nit.quit()
+        if self.slovarcek.neshranjen:
+            self.slovarcek.shrani()
+        budno(False)
         self.hide()                             # kar še teče, se konča v ozadju
+        self.zapiram.emit()
         for o in filter(None, [self.preverjanje, self.besedilno]):
             o.preklic.set()
         niti = [n for n in (self.nit, self.preverjanje, self.besedilno, *self.branja) if n]
@@ -1268,8 +1307,26 @@ def zazeni(poti: list[Path]) -> int:
     logging.basicConfig(filename=mapa_podatkov() / "dnevnik.txt", level=logging.WARNING, encoding="utf-8",
                         format="%(asctime)s %(name)s %(message)s")
     app = pripravi_aplikacijo()
-    okno = Okno()
+    kopija = EnaKopija()
+    if not kopija.prva(poti):
+        return 0
+    try:
+        okno = Okno()
+    except Exception as e:
+        log.exception("zagon")
+        QMessageBox.critical(None, IME, f"Programa ni mogoče odpreti.\n\n{e}\n\nPodrobnosti so v datoteki {mapa_podatkov() / 'dnevnik.txt'}.")
+        return 1
+
+    def nepricakovano(vrsta, napaka, sled):
+        log.error("nepričakovana napaka", exc_info=(vrsta, napaka, sled))
+        okno.nepricakovano.emit()
+    sys.excepthook = nepricakovano              # program nima izpisa, zato bi se napaka sicer izgubila
+    kopija.prejeto.connect(okno.iz_druge_kopije)
+    okno.zapiram.connect(kopija.sprosti)
     okno.show()
+    if okno.spomin.obnovljen:
+        QMessageBox.information(okno, IME, "Shramba prevodov je bila poškodovana, na primer zaradi izpada elektrike. Program je iz nje rešil, kar se je dalo. "
+                                "Prevedene datoteke so nedotaknjene, na seznamu pa lahko kaj manjka.")
     if poti:
         okno.dodaj(poti)
     izid = app.exec()

@@ -23,6 +23,19 @@ PRAZNI = {"br", "img", "hr", "wbr", "input"}
 IMENSKI_ZNAK = re.compile(rb"&(?!(?:amp|lt|gt|quot|apos);)([A-Za-z][A-Za-z0-9]*);")
 
 
+ZNACKA = re.compile(rb"""<([A-Za-z][\w:.-]*)((?:\s+[\w:.-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>=]+))?)*)\s*(/?)>""")
+SAMOSTOJNE = PRAZNI | {"meta", "link", "col"}       # značke brez vsebine in zaključka
+ZAKLJUCEK = re.compile(rb"</(?:%s)\s*>" % "|".join(SAMOSTOJNE).encode(), re.I)
+ATRIBUT = re.compile(rb"""([\w:.-]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'<>=]+))?""")
+
+
+def _urejena_znacka(m: re.Match) -> bytes:
+    """<img src=x.png hidden> → <img src="x.png" hidden="hidden"/>; tako pišejo HTML, v knjigi EPUB pa to ni dovoljeno."""
+    ime, atributi, konec = m.groups()
+    zapisani = [a + b"=" + (v if v[:1] in (b'"', b"'") else b'"%s"' % (v or a)) for a, v in ATRIBUT.findall(atributi)]
+    return b"<" + b" ".join([ime, *zapisani]) + (b"/>" if konec or ime.lower().decode() in SAMOSTOJNE else b">")
+
+
 def _v_stevilcni(m: re.Match) -> bytes:
     """&nbsp; in podobni znaki so v XHTML določeni v ločeni shemi, ki je ne nalagamo."""
     znaki = html5.get(m[1].decode() + ";")
@@ -98,6 +111,7 @@ class Epub:
             return etree.fromstring(surovo, etree.XMLParser(resolve_entities=False, huge_tree=True, no_network=True))
         except etree.XMLSyntaxError:
             # Nekatere knjige imajo v XHTML neveljavne dele; popravimo jih, kolikor gre.
+            surovo = ZAKLJUCEK.sub(b"", ZNACKA.sub(_urejena_znacka, surovo))
             koren = etree.fromstring(surovo, etree.XMLParser(resolve_entities=False, huge_tree=True, no_network=True, recover=True))
             if koren is None:
                 raise

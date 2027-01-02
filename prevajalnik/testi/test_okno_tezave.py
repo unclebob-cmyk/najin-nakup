@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox, QPushButton
 from okolje import word
 from pomoc import Motor
 from prevajalnik import gui
-from prevajalnik.delavci import napaka_diska
+from prevajalnik.delavci import opis_napake
 from prevajalnik.formati import PRIPIS, prosta_pot
 from prevajalnik.gradniki import Kartica, VnosNarocnine, se_priblizno
 from prevajalnik.okno_pregled import omenjeno
@@ -54,8 +54,8 @@ def test_izbrane_mape_ni_vec(o, tmp_path):
 
 
 def test_poln_disk():
-    assert "ni dovolj prostora" in napaka_diska(OSError(errno.ENOSPC, "No space left on device"))
-    assert "Invalid argument" in napaka_diska(OSError(errno.EINVAL, "Invalid argument"))
+    assert "ni dovolj prostora" in opis_napake(OSError(errno.ENOSPC, "No space left on device"))
+    assert "Invalid argument" in opis_napake(OSError(errno.EINVAL, "Invalid argument"))
 
 
 def test_popravljen_izvirnik_se_ob_ponovnem_dodajanju_prebere_znova(o, tmp_path):
@@ -117,7 +117,7 @@ def test_mapa_brez_primernih_datotek(o, tmp_path, monkeypatch):
     monkeypatch.setattr(QMessageBox, "information", lambda *a: povedano.append(a[-1]))
     (tmp_path / "slika.png").write_bytes(b"")
     o.okno.dodaj([tmp_path])
-    assert not o.okno.kartice and "ni datotek PDF" in povedano[0]
+    assert not o.okno.kartice and "ni datotek za prevod" in povedano[0]
 
 
 def test_izbrisan_prevod(tmp_path):

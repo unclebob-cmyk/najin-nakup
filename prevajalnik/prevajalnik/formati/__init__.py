@@ -1,6 +1,7 @@
 """Branje in zapisovanje datotek. Vsak razred ima .segmenti (za prevod) in .shrani(mapa, ime)."""
 from __future__ import annotations
 
+import re
 import threading
 from pathlib import Path
 
@@ -8,6 +9,8 @@ ZAKLEP = threading.RLock()      # knjižnica za PDF ne dovoli dela v več nitih 
 
 
 PRIPIS = " (slovensko)"         # dodatek k imenu prevedene datoteke
+OBA_JEZIKA, PREGLED_V_WORDU, PRIMERJAVA = "angleško in slovensko", "pregled", "primerjava"     # kar lahko shraniš v oknu za pregled
+IZDELEK = re.compile(rf"(?:{re.escape(PRIPIS)}| – (?:{OBA_JEZIKA}|{PREGLED_V_WORDU}|{PRIMERJAVA}))(?: \d+)?$")
 
 
 class NapakaDatoteke(Exception):
@@ -31,6 +34,11 @@ STARE = {
     ".azw": "Knjigo s programom Calibre pretvori v EPUB.",
     ".azw3": "Knjigo s programom Calibre pretvori v EPUB.",
 }
+
+
+def je_izdelek(pot: Path) -> bool:
+    """Datoteka, ki jo je naredil ta program; ob dodajanju cele mape je ne ponudi v prevod."""
+    return bool(IZDELEK.search(pot.stem))
 
 
 def odpri(pot: str | Path, pdf_izhod: str = "pdf"):

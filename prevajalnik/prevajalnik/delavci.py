@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import errno
 import logging
+import sqlite3
 import threading
 import time
 from types import SimpleNamespace
@@ -12,14 +13,17 @@ from PySide6.QtCore import QObject, QThread, Signal
 from .claude import NapakaPovezave, Preklicano, Zavrnjeno
 from .formati import ZAKLEP, NapakaDatoteke, odpri
 from .prevod import Moznosti, Naloga, obseg_dokumenta
+from .segment import tuj_izvirnik
 
 log = logging.getLogger(__name__)
 
 
-def napaka_diska(e: OSError) -> str:
-    if e.errno in (errno.ENOSPC, errno.EDQUOT):
+def opis_napake(e: Exception) -> str:
+    if getattr(e, "errno", None) in (errno.ENOSPC, errno.EDQUOT) or getattr(e, "sqlite_errorcode", None) == sqlite3.SQLITE_FULL:
         return "Na disku ni dovolj prostora za prevod. Sprosti nekaj prostora in klikni Prevedi; že prevedeni del je shranjen."
-    return f"Datoteke ni bilo mogoče shraniti: {e.strerror or e}"
+    if isinstance(e, OSError):
+        return f"Datoteke ni bilo mogoče shraniti: {e.strerror or e}"
+    return "Nepričakovana napaka. Podrobnosti so v dnevniku (Nastavitve → Odpri dnevnik)."
 
 
 class Branje(QThread):
@@ -37,7 +41,8 @@ class Branje(QThread):
                 if not dok.segmenti and not getattr(dok, "skeni", None):
                     raise NapakaDatoteke("V datoteki ni besedila za prevod.")
                 # Okno potrebuje samo opis in obseg; cela knjiga bi po nepotrebnem zasedala pomnilnik.
-                podatki = SimpleNamespace(opis=dok.opis, opozorila=dok.opozorila, obseg=obseg_dokumenta(dok), literatura=dok.literatura)
+                podatki = SimpleNamespace(opis=dok.opis, opozorila=dok.opozorila, obseg=obseg_dokumenta(dok), literatura=dok.literatura,
+                                          jezik=tuj_izvirnik(" ".join(s.besedilo for s in dok.segmenti[::max(1, len(dok.segmenti) // 400)] if not s.vir)))
                 del dok
             self.koncano.emit(podatki, "", self.kartica)
         except NapakaDatoteke as e:
@@ -102,12 +107,9 @@ class Delavec(QObject):
                 self.napaka.emit(k, str(e), False)
             except PermissionError:
                 self.napaka.emit(k, "V mapo ni mogoče pisati. V nastavitvah izberi drugo mapo za prevode.", False)
-            except OSError as e:
+            except Exception as e:
                 log.exception("prevajanje %s", k.pot)
-                self.napaka.emit(k, napaka_diska(e), False)
-            except Exception:
-                log.exception("prevajanje %s", k.pot)
-                self.napaka.emit(k, "Nepričakovana napaka. Podrobnosti so v dnevniku (Nastavitve → Odpri dnevnik).", False)
+                self.napaka.emit(k, opis_napake(e), False)
         self.konec.emit()
 
 
@@ -144,9 +146,6 @@ class Opravilo(QThread):
             self.neuspeh.emit("Prekinjeno.")
         except Zavrnjeno:
             self.neuspeh.emit("Claude tega besedila ni prevedel. Poskusi s krajšim delom.")
-        except OSError as e:
+        except Exception as e:
             log.exception("opravilo")
-            self.neuspeh.emit(napaka_diska(e))
-        except Exception:
-            log.exception("opravilo")
-            self.neuspeh.emit("Nepričakovana napaka. Podrobnosti so v dnevniku (Nastavitve → Odpri dnevnik).")
+            self.neuspeh.emit(opis_napake(e))

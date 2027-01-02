@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from .formati import PRIPIS, ZAKLEP, NapakaDatoteke, odpri, prosta_pot
 from .segment import Segment, brez_oznak, popravi
-from .shramba import Spomin
+from .shramba import Spomin, zapisi_celo
 
 
 PREGLED = "Drugi pregled"           # začetek opozoril, ki jih napiše drugi pregled pomena
@@ -158,7 +158,7 @@ class Delo:
                     cilji = [prosta_pot(mapa, self.pot.stem + PRIPIS, n.suffix) for n in nove]
                 try:
                     for nova, cilj in zip(nove, cilji):
-                        shutil.copyfile(nova, cilj)
+                        zapisi_celo(cilj, lambda p, nova=nova: shutil.copyfile(nova, p))
                 except PermissionError as e:
                     raise NapakaDatoteke(f"Datoteka {cilj.name} je odprta v drugem programu. Zapri jo in poskusi znova.") from e
         self.datoteke, self.neshranjeno = list(cilji), False

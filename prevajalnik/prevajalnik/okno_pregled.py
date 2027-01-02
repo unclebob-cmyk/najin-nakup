@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 
 from .delavci import Opravilo
 from .delo import PREGLED, Delo
-from .formati import ZAKLEP, NapakaDatoteke, prosta_pot
+from .formati import OBA_JEZIKA, PREGLED_V_WORDU, PRIMERJAVA, ZAKLEP, NapakaDatoteke, prosta_pot
 from .formati.dvojno import dvojni_pdf
 from .gradniki import (
     PRAZNA, Dvojica, Ikona, IkonaDatoteke, IkonskiGumb, Namig, Opomba, PoljeBesedila, Segmenti, Skrajsano, crta, dodaj_meni, gumb, nastavi_napis, napis, oba_pdf, odpri_pot, velikost_okna,
@@ -615,6 +615,8 @@ class PregledOkno(QMainWindow):
     # ---------- opravila v ozadju ----------
 
     def _zazeni(self, delo, po_uspehu, besedilo):
+        if self.opravilo:
+            return
         self._povej(besedilo)
         self.opravilo = Opravilo(delo, self)
         self._po_uspehu = po_uspehu
@@ -757,7 +759,7 @@ class PregledOkno(QMainWindow):
 
     def _primerjava(self):
         self._shrani_odstavek()
-        if pot := self._kam("primerjava", ".html", "Spletna stran"):
+        if pot := self._kam(PRIMERJAVA, ".html", "Spletna stran"):
             try:
                 pot.write_text(self.delo.primerjava(), "utf-8")
             except OSError as e:
@@ -776,7 +778,7 @@ class PregledOkno(QMainWindow):
         if self.opravilo:
             return
         self._shrani_odstavek()
-        if not (cilj := self._kam("angleško in slovensko", ".pdf", "PDF")):
+        if not (cilj := self._kam(OBA_JEZIKA, ".pdf", "PDF")):
             return
 
         def delo(_):
@@ -792,7 +794,7 @@ class PregledOkno(QMainWindow):
 
     def _v_word(self):
         self._shrani_odstavek()
-        if cilj := self._kam("pregled", ".docx", "Word"):
+        if cilj := self._kam(PREGLED_V_WORDU, ".docx", "Word"):
             self._zazeni(lambda _: izvozi(self.delo, cilj, self.spomin) or cilj, self._shranjeno, "Pripravljam Wordov dokument …")
 
     def _shranjeno(self, cilj):

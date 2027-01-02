@@ -35,7 +35,7 @@ Ob levem robu izbiraš med štirimi stranmi, pod njimi pa vidiš, ali je program
 
 **Dokumenti**
 
-1. Datoteke ali celo mapo povleci kamor koli v okno, izberi področje in klikni **Prevedi**. Če plačuješ po porabi, pred tem vidiš oceno stroška. Okno lahko med prevajanjem pomanjšaš; ko je prevod končan, te Windows obvesti.
+1. Datoteke ali celo mapo povleci kamor koli v okno, izberi področje in klikni **Prevedi**. Če plačuješ po porabi, pred tem vidiš oceno stroška. Okno lahko med prevajanjem pomanjšaš; ko je prevod končan, te Windows obvesti. Računalnik med prevajanjem ne zaspi sam, pokrova prenosnika pa ne zapiraj. Pri celi mapi program preskoči prevode, ki jih je sam naredil. Če besedilo ni angleško, te na to opozori, preden porabi naročnino.
 2. Prevod se shrani ob izvirnik z dodatkom »(slovensko)«. Izvirnik ostane nespremenjen. Zelo dolgo ime datoteke se skrajša, ker ga Windows sicer ne bi sprejel.
 3. **Odpri** odpre prevedeno datoteko, **Preglej** pa okno s seznamom odstavkov ter izvirnikom in prevodom drug ob drugem. Odstavki, ki jih je program označil (glej [Kako program preverja prevod](#kako-program-preverja-prevod)), so zbrani pod **Za preverjanje**. Opomba je nad besedilom, mesta, ki jih omenja, so obarvana. Prevod popraviš kar v oknu, odstavek lahko pustiš prevesti drugače (npr. »krajše povedi«) ali zamenjaš izraz v celem dokumentu.
 4. Če ti beseda ali besedna zveza v prevodu ni všeč, jo izberi in klikni **Druge možnosti** (ali pritisni Ctrl + D). Claude predlaga nekaj drugih prevodov s kratko razlago. Ko enega izbereš, se prilagodi cela poved, druge povedi pa ostanejo, kakršne so. Z **Vedno tako** izbiro shraniš v slovarček.
@@ -55,11 +55,13 @@ Bližnjice: Ctrl + 1 do 4 menja strani, Ctrl + F išče, Ctrl + Shift + F išče
 
 **Krajše besedilo:** prevod krajšega besedila, ki ga prilepiš, na primer povzetka ali vprašanja iz vprašalnika. Tudi tu lahko izbereš besedo in pogledaš druge možnosti. Zadnjih 100 besedil je shranjenih, zadnjih 15 pa je pod gumbom **Zgodovina**. Če vklopiš **Prevedi tudi z dvojnim Ctrl + C v drugih programih**, v brskalniku, Wordu ali pregledovalniku PDF izbereš besedilo in dvakrat zapored pritisneš C, ko držiš Ctrl; program se pokaže in besedilo prevede. Biti mora odprt, lahko je pomanjšan. Besedilo, daljše od približno 7 strani, samo prilepi, da po pomoti ne porabi naročnine; za prevod klikni **Prevedi**.
 
-**Strokovni izrazi:** vgrajeni izrazi za psihologijo in tvoj slovarček. Če izraz v tabeli popraviš, se shrani v tvoj slovarček in ima od takrat prednost. Seznam lahko uvoziš iz Excela (shranjen kot CSV). **Išči v prevodih** pokaže, kako je bil izraz preveden v vseh dosedanjih dokumentih in krajših besedilih; slovensko besedo najde v vseh sklonih. Klik na ime dokumenta odpre odstavek v oknu za pregled.
+**Strokovni izrazi:** vgrajeni izrazi za psihologijo in tvoj slovarček. Če izraz v tabeli popraviš, se shrani v tvoj slovarček in ima od takrat prednost. Seznam lahko uvoziš iz Excela (shranjen kot CSV ali Besedilo Unicode). **Išči v prevodih** pokaže, kako je bil izraz preveden v vseh dosedanjih dokumentih in krajših besedilih; slovensko besedo najde v vseh sklonih. Klik na ime dokumenta odpre odstavek v oknu za pregled.
 
 **Nastavitve:** povezava s Claudom, model, dodatna navodila za prevod, mapa za prevode, svetel ali temen videz ter velikost besedila in gumbov.
 
 Če se prevajanje prekine, klikni **Prevedi** še enkrat. Že prevedeni odstavki so shranjeni in se ne prevajajo znova.
+
+Program je odprt samo enkrat: če ga zaženeš še enkrat, se pokaže okno, ki je že odprto. Če se shramba prevodov poškoduje, na primer ob izpadu elektrike, program iz nje reši, kar se da, in te o tem obvesti.
 
 ## Od kod prevodi in izrazi
 
@@ -107,6 +109,7 @@ Brez ključa v nastavitvah program uporabi prijavo iz okolja: `ant auth login` a
 - `prevajalnik/formati/`: branje in zapisovanje datotek
 - `prevajalnik/prevod.py`: potek prevajanja, svežnji in spomin
 - `prevajalnik/preverjanje.py`: ali so v prevodu uporabljeni dogovorjeni izrazi in ali je zapis številk, znakov in virov pravilen
+- `prevajalnik/sistem.py`: samo en odprt program, med prevajanjem brez spanja računalnika
 - `prevajalnik/iskanje.py`: iskanje po vseh prevodih
 - `prevajalnik/pregled_word.py`: tabela za pregled v Wordu in uvoz popravkov
 - `prevajalnik/odlozisce.py`: dvojni Ctrl + C
