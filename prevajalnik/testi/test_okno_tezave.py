@@ -286,6 +286,8 @@ def test_kaj_omenja_opomba():
     najde = lambda vzorci, t: [m[0] for m in re.finditer("|".join(vzorci), t, re.I)]
     assert najde(en, "Anxiety, 130 and 30.5 or 30 (1.08) self-compassion") == ["Anxiety", "30", "1.08", "self-compassion"]
     assert najde(sl, "stres in tesnoba") == ["stres"]
+    _, sl = omenjeno(["Drugi pregled (zanikanje): V prevodu piše »so se razlikovali«."])
+    assert najde(sl, "Udeleženci so se od drugih razlikovali. Ti so se. Razlikovali smo jih.") == ["so se od drugih razlikovali"]
 
 
 def test_obe_okni_gresta_na_majhen_zaslon(o, tmp_path):

@@ -124,8 +124,13 @@ def omenjeno(opozorila: list[str]) -> tuple[list[str], list[str]]:
             en += m[1].split(", ")
         elif m := re.match(r"(?:Preveri izraz: za|Izraz s seznama ni uporabljen:) (.+?) (?:je v stroki|→)", o):
             en.append(m[1])
-    return tuple([rf"(?<!\w){re.escape(n.strip(' .,;'))}" + (r"(?![\w]|[.,]\d)" if n.strip(" .,;")[-1:].isdigit() else "") for n in nizi if n.strip(" .,;")]
-                 for nizi in (en, sl))
+    return tuple([_vzorec(n.strip(" .,;")) for n in nizi if n.strip(" .,;")] for nizi in (en, sl))
+
+
+def _vzorec(niz: str) -> str:
+    """Navedene besede v istem vrstnem redu, tudi če so med njimi v povedi še do tri druge (»so se razlikovali«: so se med seboj razlikovali)."""
+    besede = r"[^\w.!?]+(?:\w+[^\w.!?]+){0,3}?".join(map(re.escape, niz.split()))
+    return rf"(?<!\w){besede}" + (r"(?!\w|[.,]\d)" if niz[-1].isdigit() else "")
 
 
 class Model(QAbstractListModel):
