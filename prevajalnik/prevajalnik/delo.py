@@ -92,9 +92,10 @@ class Delo:
     def za_preverjanje(self) -> int:
         return sum(bool(v.opozorila) for v in self.vrstice)
 
-    def enake(self, i: int) -> list[int]:
-        """Odstavek in vse njegove ponovitve (glave strani, celice tabel)."""
-        return [j for j, v in enumerate(self.vrstice) if v.izvirnik == self.vrstice[i].izvirnik]
+    def enake(self, *indeksi: int) -> list[int]:
+        """Odstavki in vse njihove ponovitve (glave strani, celice tabel)."""
+        izvirniki = {self.vrstice[i].izvirnik for i in indeksi}
+        return [j for j, v in enumerate(self.vrstice) if v.izvirnik in izvirniki]
 
     def popravi(self, i: int, prevod: str, spomin: Spomin) -> list[int]:
         """Uporabnikov prevod odstavka. Velja za vse enake odstavke in ostane tudi, če dokument prevedeš znova."""
@@ -117,9 +118,9 @@ class Delo:
         self.shrani(spomin)
         return sorted(spremenjene)
 
-    def potrdi(self, i: int, spomin: Spomin) -> list[int]:
-        """Odstavek je pregledan in v redu."""
-        enake = self.enake(i)
+    def potrdi(self, indeksi: list[int], spomin: Spomin) -> list[int]:
+        """Odstavki so pregledani in v redu."""
+        enake = self.enake(*indeksi)
         for j in enake:
             self.vrstice[j].opozorila = []
         self.shrani(spomin)
@@ -128,8 +129,9 @@ class Delo:
     def obnovi(self, prej: dict[int, Vrstica], neshranjeno: bool, spomin: Spomin):
         """Razveljavi zadnjo spremembo: vrne odstavke, kakršni so bili pred njo."""
         for j, v in prej.items():
-            self.vrstice[j] = v
-            spomin.zapisi_popravek(self.pot.name, v.izvirnik, v.prevod if v.popravljeno else None)
+            zdaj, self.vrstice[j] = self.vrstice[j], v
+            if (zdaj.prevod, zdaj.popravljeno) != (v.prevod, v.popravljeno):        # pri sami potrditvi se popravki niso spremenili
+                spomin.zapisi_popravek(self.pot.name, v.izvirnik, v.prevod if v.popravljeno else None)
         self.neshranjeno = neshranjeno
         self.shrani(spomin)
 

@@ -136,7 +136,7 @@ def test_rocnih_popravkov_ne_pregleduje_novi_prevod_pa(tmp_path):
     d.popravi(2, "Moj prevod.", spomin)
     motor = Pregledovalec("number")
     assert preveri_pomen(d, motor, spomin) == [0, 1, 3, 4] and d.vrstice[2].opozorila == []
-    d.potrdi(0, spomin)
+    d.potrdi([0], spomin)
     d.izrazi = [("result", "izid")]
     prevedi_znova(d, [0], motor, spomin)
     assert d.vrstice[0].opozorila == ["Izraz s seznama ni uporabljen: result → izid.", OPOMBA]

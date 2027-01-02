@@ -89,7 +89,7 @@ def test_potrjen_odstavek_ni_vec_oznacen(delo):
     d, spomin = delo
     d.vrstice[0].opozorila = ["Preveri številke: 0"]
     assert d.za_preverjanje == 1
-    d.potrdi(0, spomin)
+    d.potrdi([0], spomin)
     assert d.za_preverjanje == 0 and not d.neshranjeno
 
 

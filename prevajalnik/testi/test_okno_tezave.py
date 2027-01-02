@@ -6,13 +6,14 @@ from types import SimpleNamespace
 
 import docx
 from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, Qt, QUrl
-from PySide6.QtGui import QDragEnterEvent, QDropEvent
+from PySide6.QtGui import QDragEnterEvent, QDropEvent, QFont, QFontMetrics
 from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox, QPushButton
 
 from okolje import word
 from pomoc import Motor
 from prevajalnik import gui
 from prevajalnik.delavci import opis_napake
+from prevajalnik.delo import Delo
 from prevajalnik.formati import PRIPIS, prosta_pot
 from prevajalnik.gradniki import Kartica, VnosNarocnine, se_priblizno
 from prevajalnik.okno_pregled import omenjeno
@@ -262,6 +263,47 @@ def test_v_redu_lahko_razveljavis(o, tmp_path):
     assert p.filter.rowCount() == 1 and [s.cursor.selectedText() for s in p.prevod.extraSelections()] == ["poročali"]
     p.iskanje.setText("ničesar")
     assert p.vsebina.currentIndex() == 1 and "Ni zadetkov" in p.prazno_naslov.text()
+
+
+def test_potrdi_vse(o, tmp_path):
+    """Ob 280 označenih odstavkih enega po enega ni mogoče klikati."""
+    o.prevedi = lambda t: f"Število v skupini {'A' if 'alpha' in t else 'B'} je manjkalo."
+    o.prevedi_datoteke(word(tmp_path / "a.docx", *[f"Group {'alpha' if n % 7 == 0 else 'beta'} had {n + 100} participants." for n in range(280)], "Students report distress."))
+    k = o.okno.kartice[0]
+    k.nalepka.click()
+    p = o.okno.pregledi[k.id_dela]
+    stevilo, prevodi = p.delo.za_preverjanje, [v.prevod for v in p.delo.vrstice]
+    assert stevilo >= 280 and p.potrdi_vse.isVisible() and p.potrdi_vse.text() == f"Potrdi vse ({stevilo})"
+    izbran = p.katere.skupina.checkedButton()
+    krepko = QFont(izbran.font())
+    krepko.setWeight(QFont.DemiBold)
+    assert izbran.text() == f"Za preverjanje {stevilo}" and izbran.width() - 24 >= QFontMetrics(krepko).horizontalAdvance(izbran.text())      # število ni odrezano
+    p.iskanje.setText("skupini A")
+    assert p.potrdi_vse.text() == "Potrdi najdene (40)"
+    p.potrdi_vse.click()                        # potrdi samo najdene in pokaže ostale
+    assert p.delo.za_preverjanje == stevilo - 40 == p.filter.rowCount() and p.iskanje.text() == "" and p.vsebina.currentIndex() == 0 and p.opozorilo.text()
+    p.potrdi_vse.click()
+    assert p.delo.za_preverjanje == 0 and p.vsebina.currentIndex() == 1 and "so pregledani" in p.prazno_naslov.text()
+    assert p.potrdi_vse.isHidden() and k.nalepka.isHidden() and p.sporocilo.text() == f"Potrjenih odstavkov: {stevilo - 40}."
+    assert [v.prevod for v in p.delo.vrstice] == prevodi and not p.delo.neshranjeno
+    assert Delo.nalozi(o.okno.spomin, p.delo.id).za_preverjanje == 0
+    p.razveljavi.click()
+    assert p.delo.za_preverjanje == stevilo - 40 and p.potrdi_vse.isVisible() and p.opozorilo.text() and not k.nalepka.isHidden()
+    p.katere.setCurrentIndex(0)
+    assert p.potrdi_vse.isHidden()              # samo na seznamu za preverjanje
+
+
+def test_potrdi_vse_ohrani_pravkar_vpisan_popravek(o, tmp_path):
+    o.prevedi = lambda t: "Trideset udeležencev."
+    o.prevedi_datoteke(word(tmp_path / "a.docx", "There were 30 participants.", "There were 40 patients."))
+    k = o.okno.kartice[0]
+    k.nalepka.click()
+    p = o.okno.pregledi[k.id_dela]
+    p.prevod.setPlainText("Tam je bilo trideset ljudi.")
+    p.potrdi_vse.click()
+    assert p.delo.za_preverjanje == 0 and p.delo.vrstice[0].prevod == "Tam je bilo trideset ljudi." and p.delo.neshranjeno
+    p.razveljavi.click()
+    assert p.delo.vrstice[0].prevod == "Tam je bilo trideset ljudi." and p.delo.neshranjeno and p.delo.za_preverjanje == 1
 
 
 def test_nehoten_popravek_lahko_razveljavis(o, tmp_path):

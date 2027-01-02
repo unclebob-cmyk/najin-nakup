@@ -10,7 +10,7 @@ from datetime import date
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QRectF, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QPainter, QTextBlockFormat, QTextCharFormat, QTextCursor, QTextFormat
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QFontMetrics, QPainter, QTextBlockFormat, QTextCharFormat, QTextCursor, QTextFormat
 from PySide6.QtWidgets import (
     QApplication, QBoxLayout, QButtonGroup, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QProgressBar, QPushButton, QRadioButton,
     QScrollArea, QScrollBar, QSizePolicy, QStackedWidget, QTextEdit, QVBoxLayout, QWidget,
@@ -284,6 +284,16 @@ class IkonaDatoteke(QWidget):
         p.drawText(self.rect(), Qt.AlignCenter, self.oznaka)
 
 
+class Segment(QPushButton):
+    def sizeHint(self):
+        """Izbrani je zapisan krepko, Qt pa prostor odmeri po navadni pisavi in zato odreže zadnjo črko ali številko."""
+        krepko = QFont(self.font())
+        krepko.setWeight(QFont.DemiBold)
+        velikost = super().sizeHint()
+        velikost.setWidth(max(velikost.width(), QFontMetrics(krepko).horizontalAdvance(self.text()) + 2 * (11 + 1) + 2))       # odmik in rob kot v videz.py
+        return velikost
+
+
 class Segmenti(QFrame):
     """Izbira med nekaj možnostmi, ki so vidne vse hkrati."""
     currentIndexChanged = Signal(int)
@@ -297,7 +307,7 @@ class Segmenti(QFrame):
         h.setContentsMargins(3, 3, 3, 3)
         h.setSpacing(2)
         for n, (oznaka, vrednost) in enumerate(moznosti):
-            g = QPushButton(oznaka)
+            g = Segment(oznaka)
             g.setObjectName("segment")
             g.setCheckable(True)
             g.setChecked(n == 0)

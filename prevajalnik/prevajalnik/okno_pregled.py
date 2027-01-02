@@ -343,11 +343,11 @@ class PregledOkno(QMainWindow):
 
     def _seznam(self):
         stolpec = QFrame(objectName="stolpec")
-        stolpec.setMinimumWidth(290)
         v = QVBoxLayout(stolpec)
         v.setContentsMargins(0, 12, 0, 0)
         v.setSpacing(10)
         self.iskanje = QLineEdit()
+        self.iskanje.setMinimumWidth(266)       # stolpec je širši, če števila na preklopniku pod iskanjem potrebujejo več prostora
         self.iskanje.setPlaceholderText("Išči v izvirniku in prevodu")
         self.iskanje.setClearButtonEnabled(True)
         self.iskanje.textChanged.connect(self._filtriraj)
@@ -369,6 +369,11 @@ class PregledOkno(QMainWindow):
         self.seznam.setAccessibleName("Odstavki")
         self.seznam.selectionModel().currentRowChanged.connect(self._izbrana)
         v.addWidget(self.seznam, 1)
+        self.potrdi_vse = gumb("", self._potrdi_vse, namig="Vse označene odstavke na seznamu označi kot pregledane. Prevod ostane, kakršen je.")
+        h = QHBoxLayout()
+        h.setContentsMargins(12, 0, 12, 12)
+        h.addWidget(self.potrdi_vse)
+        v.addLayout(h)
         return stolpec
 
     def _odstavek(self):
@@ -538,7 +543,7 @@ class PregledOkno(QMainWindow):
         self._shrani_odstavek()
         if self.delo.vrstice[self.vrstica].opozorila:
             self._zapomni(self.delo.enake(self.vrstica))
-            self.model.osvezi(self.delo.potrdi(self.vrstica, self.spomin))
+            self.model.osvezi(self.delo.potrdi([self.vrstica], self.spomin))
             self._prikazi(self.vrstica)
             self._povej("Označeno kot pregledano.")
             self.spremenjeno.emit(self.delo)
@@ -551,6 +556,26 @@ class PregledOkno(QMainWindow):
         self._filtriraj()                       # seznam je prazen; okno pove, da je pregled končan
         if not self.delo.za_preverjanje:
             self._povej("Vsi označeni odstavki so pregledani.")
+
+    def _nepotrjeni(self) -> list[int]:
+        """Označeni odstavki, ki so ta hip na seznamu; med iskanjem samo najdeni."""
+        vrstice = (self.filter.mapToSource(self.filter.index(i, 0)).row() for i in range(self.filter.rowCount()))
+        return [n for n in vrstice if self.delo.vrstice[n].opozorila]
+
+    def _potrdi_vse(self):
+        if self.opravilo:
+            return
+        self._shrani_odstavek()
+        if not (indeksi := self._nepotrjeni()):
+            return
+        self._zapomni(self.delo.enake(*indeksi))
+        potrjeni = self.delo.potrdi(indeksi, self.spomin)
+        self.model.osvezi(potrjeni)
+        self._povej(f"Potrjenih odstavkov: {len(potrjeni)}.")
+        self.iskanje.clear()                    # če so bili potrjeni samo najdeni, pokaže ostale
+        self._filtriraj()
+        self._prikazi(self.vrstica)
+        self.spremenjeno.emit(self.delo)
 
     def _zapomni(self, indeksi):
         """Stanje odstavkov pred spremembo, da jo lahko razveljaviš. Velja do naslednje spremembe."""
@@ -589,6 +614,10 @@ class PregledOkno(QMainWindow):
         self.vpisi.setEnabled(self.delo.neshranjeno and not dela)
         self.razveljavi.setVisible(bool(self._prej) and not dela)
         self.vedno.setVisible(bool(self._za_slovarcek) and not dela)
+        nepotrjenih = len(self._nepotrjeni()) if self.katere.currentData() == "oznacene" else 0
+        self.potrdi_vse.setText(f"Potrdi {'najdene' if self.iskanje.text().strip() else 'vse'} ({nepotrjenih})")
+        self.potrdi_vse.setVisible(nepotrjenih > 0)
+        self.potrdi_vse.setEnabled(not dela)
         popravljenih = sum(v.popravljeno for v in self.delo.vrstice)
         self.katere.setItemText(1, f"Za preverjanje {self.delo.za_preverjanje or ''}".strip())
         self.katere.setItemText(2, f"Popravljeni {popravljenih or ''}".strip())
